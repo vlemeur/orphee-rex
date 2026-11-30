@@ -1,0 +1,159 @@
+"""Build the retrieval eval question set from interim docs (Mistral API, cached).
+
+Two question kinds, both self-contained (anchored) and checked
+deterministically, with one strict retry before skipping:
+- single-doc factoid questions (--n): one question per sampled doc, gold =
+  that doc (measures "can we retrieve the right source for a citation");
+- multi-doc topic questions (--topics): docs clustered by salient title
+  keyword, gold = the whole cluster (measures coverage: recall@k with
+  |R| > 1).
+
+Only docs with max_freshness <= --cutoff are eligible (anti-leakage).
+Every chat call is disk-cached by payload hash, so re-runs are free.
+Review the questions by hand before evaluating.
+Examples:
+    uv run python scripts/make_questions.py --n 40 --cutoff 2024-12-31
+    uv run python scripts/make_questions.py --n 40 --topics 20 --cutoff 2024-12-31
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import random
+from collections.abc import Callable
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+from orphee.data.chunk import iter_documents
+from orphee.embed import MistralChat
+from orphee.env import load_env
+from orphee.evaluate.questions import (
+    build_messages,
+    build_topic_messages,
+    cluster_docs_by_keyword,
+    extract_question,
+    has_anchor,
+    has_topic_anchor,
+)
+
+
+def _ask_anchored(
+    chat: MistralChat,
+    build: Callable[[bool], list[dict[str, str]]],
+    check: Callable[[str], bool],
+) -> tuple[str | None, str, int]:
+    """Ask the chat for a question; retry once strict; return (question|None,
+    raw answer, n_api_calls). The check must verify the anchor."""
+    calls = 0
+    for strict in (False, True):
+        answer = chat.complete(build(strict))
+        calls += 1
+        question = extract_question(answer)
+        if question is not None and check(question):
+            return question, answer, calls
+    return None, answer, calls
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--interim-dir", default="data/interim")
+    parser.add_argument("--n", type=int, default=40, help="single-doc questions")
+    parser.add_argument(
+        "--topics", type=int, default=0, help="multi-doc topic questions"
+    )
+    parser.add_argument(
+        "--max-gold", type=int, default=8, help="max docs per topic question"
+    )
+    parser.add_argument(
+        "--cutoff",
+        type=date.fromisoformat,
+        default=date(2024, 12, 31),
+        help="only docs with max_freshness <= cutoff are eligible (anti-leakage)",
+    )
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument(
+        "--min-chars", type=int, default=400, help="skip docs with a too short body"
+    )
+    parser.add_argument("--out", default="results/eval/questions.jsonl")
+    args = parser.parse_args()
+    load_env()  # .env at project root, if present
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
+
+    paths = sorted(Path(args.interim_dir).glob("*.jsonl"))
+    docs = [
+        doc
+        for doc in iter_documents(paths)
+        if doc.max_freshness <= args.cutoff and len(doc.body) >= args.min_chars
+    ]
+    rng = random.Random(args.seed)
+    shuffled = list(docs)
+    rng.shuffle(shuffled)
+    print(f"{len(docs)} docs with max_freshness <= {args.cutoff}")
+
+    chat = MistralChat()
+    out_path = Path(args.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    written = retried = skipped = errors = 0
+
+    def emit(out: Any, qid: str, question: str, doc_ids: list[str]) -> None:
+        record = {"id": qid, "question": question, "doc_ids": doc_ids}
+        out.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+    with out_path.open("w", encoding="utf-8") as out:
+        # single-doc factoid questions
+        for i, doc in enumerate(shuffled[: args.n], start=1):
+            try:
+                question, answer, calls = _ask_anchored(
+                    chat,
+                    lambda strict, d=doc: build_messages(d, strict=strict),
+                    lambda q, d=doc: has_anchor(q, d),
+                )
+            except Exception as exc:
+                errors += 1
+                print(f"  [q{i:03d}] chat error ({doc.id}): {exc}")
+                continue
+            retried += calls - 1
+            if question is None:
+                skipped += 1
+                print(f"  [q{i:03d}] skipped, still vague ({doc.id}): {answer[:100]!r}")
+                continue
+            emit(out, f"q{i:03d}", question, [doc.id])
+            written += 1
+
+        # multi-doc topic questions
+        if args.topics > 0:
+            clusters = sorted(cluster_docs_by_keyword(docs).items())
+            rng.shuffle(clusters)
+            for j, (keyword, cluster) in enumerate(clusters[: args.topics], start=1):
+                members = cluster[: args.max_gold]
+                try:
+                    question, answer, calls = _ask_anchored(
+                        chat,
+                        lambda strict, k=keyword, m=members: build_topic_messages(
+                            k, m, strict=strict
+                        ),
+                        lambda q, k=keyword: has_topic_anchor(q, k),
+                    )
+                except Exception as exc:
+                    errors += 1
+                    print(f"  [t{j:03d}] chat error ({keyword}): {exc}")
+                    continue
+                retried += calls - 1
+                if question is None:
+                    skipped += 1
+                    print(f"  [t{j:03d}] skipped ({keyword}): {answer[:100]!r}")
+                    continue
+                emit(out, f"t{j:03d}", question, [d.id for d in members])
+                written += 1
+
+    print(
+        f"questions written: {written} -> {out_path} "
+        f"(retried: {retried}, skipped: {skipped}, errors: {errors})"
+    )
+
+
+if __name__ == "__main__":
+    main()

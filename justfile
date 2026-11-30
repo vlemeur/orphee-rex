@@ -113,3 +113,16 @@ ui *args:
 # so `just ui` again is instant)
 ui-down:
     docker rm -f orphee-qdrant || true
+
+# Build the eval question set from interim docs (Mistral chat API, disk-cached,
+# re-runs are free). --n single-doc factoid questions + --topics multi-doc topic
+# questions (clustered by title keyword). Only docs with max_freshness <= --cutoff.
+# e.g. just make-questions --n 40 --topics 20 --cutoff 2024-12-31
+make-questions *args:
+    uv run --locked python scripts/make_questions.py {{args}}
+
+# Retrieval eval: recall@k + MRR over results/eval/questions.jsonl, with the
+# anti-leakage cutoff applied at search time. Report -> results/eval/retrieval.json
+# e.g. just eval-retrieval --k 10 --cutoff 2024-12-31
+eval-retrieval *args:
+    uv run --locked python scripts/eval_retrieval.py {{args}}

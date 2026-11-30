@@ -25,6 +25,8 @@ just store-build --limit 5000  # upsert chunks into the local Qdrant store (offl
 just retrieve "question" --k 8 # semantic search (numpy backend; --backend qdrant)
 just ui              # Qdrant server (docker, pinned) + store build + Web UI :6333/dashboard
 just ui-down         # stop the dashboard container (storage volume kept)
+just make-questions --n 40 --topics 20 --cutoff 2024-12-31  # eval questions (API, cached)
+just eval-retrieval --k 10 --cutoff 2024-12-31   # recall@k / MRR -> results/eval/retrieval.json
 ```
 
 Scrapable sources (`--source`): `incident_notices` (INB, done — transport

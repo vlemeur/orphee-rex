@@ -21,17 +21,8 @@ from datetime import date
 
 from orphee.embed import make_embedder
 from orphee.env import load_env
-from orphee.store.base import VectorStore
-from orphee.store.numpy_store import NumpyStore
-from orphee.store.qdrant_store import DEFAULT_COLLECTION, DEFAULT_STORE_DIR, QdrantStore
-
-
-def _build_store(args: argparse.Namespace, dim: int) -> VectorStore:
-    if args.backend == "numpy":
-        return NumpyStore.from_files(args.chunks, args.embeddings, args.embeddings_meta)
-    return QdrantStore(
-        args.store_dir, collection=args.collection, dim=dim, url=args.url
-    )
+from orphee.store import open_store
+from orphee.store.qdrant_store import DEFAULT_COLLECTION, DEFAULT_STORE_DIR
 
 
 def main() -> None:
@@ -40,7 +31,9 @@ def main() -> None:
     parser.add_argument("--backend", choices=["numpy", "qdrant"], default="numpy")
     parser.add_argument("--k", type=int, default=8, help="number of chunks to return")
     parser.add_argument(
+        "--cutoff",
         "--max-freshness",
+        dest="max_freshness",
         type=date.fromisoformat,
         default=None,
         metavar="YYYY-MM-DD",
@@ -73,7 +66,16 @@ def main() -> None:
     logging.getLogger("httpx").setLevel(logging.WARNING)
 
     embedder = make_embedder()
-    store = _build_store(args, dim=embedder.dim)
+    store = open_store(
+        args.backend,
+        dim=embedder.dim,
+        chunks_path=args.chunks,
+        embeddings_path=args.embeddings,
+        embeddings_meta_path=args.embeddings_meta,
+        store_dir=args.store_dir,
+        collection=args.collection,
+        url=args.url,
+    )
     query_vec = embedder.embed([args.query])[0]
     results = store.search(
         query_vec, args.k, max_freshness=args.max_freshness, sources=args.source
