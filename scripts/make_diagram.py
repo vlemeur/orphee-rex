@@ -126,7 +126,7 @@ NODES = [
             "retrieve: RRF (reciprocal rank",
             "fusion), vec top-1000 + lexical",
             "anchors x3 / title x2 / body x2",
-            "eval: recall@k, MRR, cutoff",
+            "eval: retrieval + chat (citations)",
             "rerank top-100: LLM listwise (opt.)",
             "chat: cited answers [n] (mistral-small)",
             "scripts/retrieve.py, eval_retrieval.py",

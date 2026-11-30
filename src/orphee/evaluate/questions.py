@@ -15,6 +15,7 @@ import json
 import re
 from collections import Counter
 from collections.abc import Sequence
+from datetime import date
 
 from orphee.data.models import AsnrDocument
 from orphee.textutil import (
@@ -63,6 +64,27 @@ STOPWORDS = DEFAULT_STOPWORDS
 GENERIC_TOKENS = NUCLEAR_GENERIC
 
 _YEAR_RE = re.compile(r"\d{4}")
+
+
+def eligible_documents(
+    docs: Sequence[AsnrDocument],
+    *,
+    cutoff: date,
+    min_freshness: date | None = None,
+    min_chars: int = 400,
+) -> list[AsnrDocument]:
+    """Docs eligible for question generation: ``max_freshness`` inside the
+    [min_freshness, cutoff] window (anti-leakage) and body long enough.
+
+    Pass ``min_freshness`` after the dev cutoff to build the sealed holdout
+    from documents never seen during development."""
+    return [
+        d
+        for d in docs
+        if d.max_freshness <= cutoff
+        and (min_freshness is None or d.max_freshness >= min_freshness)
+        and len(d.body) >= min_chars
+    ]
 
 
 def _tokens(s: str, *, min_len: int = 4) -> set[str]:

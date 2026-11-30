@@ -8,12 +8,16 @@ deterministically, with one strict retry before skipping:
   keyword, gold = the whole cluster (measures coverage: recall@k with
   |R| > 1).
 
-Only docs with max_freshness <= --cutoff are eligible (anti-leakage).
+Only docs with max_freshness inside [--min-freshness, --cutoff] are eligible
+(anti-leakage; pass --min-freshness 2025-01-01 with a later --cutoff to build
+the sealed holdout from documents never seen during development).
 Every chat call is disk-cached by payload hash, so re-runs are free.
 Review the questions by hand before evaluating.
 Examples:
     uv run python scripts/make_questions.py --n 40 --cutoff 2024-12-31
     uv run python scripts/make_questions.py --n 40 --topics 20 --cutoff 2024-12-31
+    uv run python scripts/make_questions.py --n 60 --topics 15 \
+        --min-freshness 2025-01-01 --cutoff 2026-12-31 --out results/eval/holdout.jsonl
 """
 
 from __future__ import annotations
@@ -34,6 +38,7 @@ from orphee.evaluate.questions import (
     build_messages,
     build_topic_messages,
     cluster_docs_by_keyword,
+    eligible_documents,
     extract_question,
     has_anchor,
     has_topic_anchor,
@@ -73,6 +78,13 @@ def main() -> None:
         default=date(2024, 12, 31),
         help="only docs with max_freshness <= cutoff are eligible (anti-leakage)",
     )
+    parser.add_argument(
+        "--min-freshness",
+        type=date.fromisoformat,
+        default=None,
+        metavar="YYYY-MM-DD",
+        help="only docs with max_freshness >= this date (holdout: 2025-01-01)",
+    )
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument(
         "--min-chars", type=int, default=400, help="skip docs with a too short body"
@@ -83,15 +95,17 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
 
     paths = sorted(Path(args.interim_dir).glob("*.jsonl"))
-    docs = [
-        doc
-        for doc in iter_documents(paths)
-        if doc.max_freshness <= args.cutoff and len(doc.body) >= args.min_chars
-    ]
+    docs = eligible_documents(
+        iter_documents(paths),
+        cutoff=args.cutoff,
+        min_freshness=args.min_freshness,
+        min_chars=args.min_chars,
+    )
     rng = random.Random(args.seed)
     shuffled = list(docs)
     rng.shuffle(shuffled)
-    print(f"{len(docs)} docs with max_freshness <= {args.cutoff}")
+    lo = args.min_freshness.isoformat() if args.min_freshness else "-inf"
+    print(f"{len(docs)} docs with max_freshness in [{lo}, {args.cutoff}]")
 
     chat = MistralChat()
     out_path = Path(args.out)

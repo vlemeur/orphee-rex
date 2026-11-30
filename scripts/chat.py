@@ -2,8 +2,9 @@
 
 Pipeline: embed the query (cached mistral-embed) -> hybrid RRF search (vector
 top-1000 + lexical anchors), optionally reranked (top-100) -> top-k chunks as
-numbered context [n] -> mistral-small-latest (temperature 0, disk-cached) ->
-answer with [n] citations. Abstention if the best cosine is below --min-cosine.
+numbered context [n] -> chat model (default mistral-medium-latest, temperature
+0, disk-cached; --chat-model to override) -> answer with [n] citations.
+Abstention if the best cosine is below --min-cosine.
 Examples:
     uv run python scripts/chat.py "Quels incidents INES de niveau 2 en 2023 ?"
     uv run python scripts/chat.py "..." --k 8 --cutoff 2024-12-31 --no-rerank
@@ -15,7 +16,7 @@ import argparse
 import logging
 from datetime import date
 
-from orphee.chat import answer
+from orphee.chat import DEFAULT_UI_CHAT_MODEL, answer, retrieve_context
 from orphee.embed import make_embedder
 from orphee.embed.client import MistralChat
 from orphee.env import load_env
@@ -56,6 +57,11 @@ def main() -> None:
         default=0.75,
         help="abstain below this best-cosine (default 0.75; 0 disables)",
     )
+    parser.add_argument(
+        "--chat-model",
+        default=DEFAULT_UI_CHAT_MODEL,
+        help="chat model for the answer (every call is payload-cached)",
+    )
     parser.add_argument("--chunks", default="data/processed/chunks.jsonl")
     parser.add_argument("--embeddings", default="data/processed/embeddings-mistral.npy")
     parser.add_argument(
@@ -80,11 +86,8 @@ def main() -> None:
         collection=args.collection,
         url=args.url,
     )
-    query_vec = embedder.embed([args.query])[0]
     if args.no_hybrid:
-        hits = store.search(
-            query_vec, args.k, max_freshness=args.max_freshness, sources=args.source
-        )
+        searcher = None
     else:
         searcher = HybridSearcher(
             store,
@@ -93,18 +96,15 @@ def main() -> None:
             reranker=None if args.no_rerank else make_reranker(backend="llm"),
             rerank_pool=args.rerank_pool,
         )
-        hits = searcher.search(
-            args.query,
-            query_vec,
-            args.k,
-            max_freshness=args.max_freshness,
-            sources=args.source,
-        )
-    # abstention probe: best raw cosine, independent of the fused/rerank score
-    top = store.search(
-        query_vec, 1, max_freshness=args.max_freshness, sources=args.source
+    hits, top_cosine = retrieve_context(
+        store,
+        embedder,
+        searcher,
+        args.query,
+        args.k,
+        max_freshness=args.max_freshness,
+        sources=args.source,
     )
-    top_cosine = top[0].score if top else 0.0
 
     text = answer(
         args.query,
@@ -112,8 +112,12 @@ def main() -> None:
         MistralChat(),
         min_cosine=args.min_cosine,
         top_cosine=top_cosine,
+        model=args.chat_model,
     )
-    print(f"cosine(top1)={top_cosine:.3f}  k={args.k}  query={args.query!r}\n")
+    print(
+        f"cosine(top1)={top_cosine:.3f}  k={args.k}  model={args.chat_model}  "
+        f"query={args.query!r}\n"
+    )
     print(text)
     print("\nSources:")
     for n, hit in enumerate(hits, start=1):

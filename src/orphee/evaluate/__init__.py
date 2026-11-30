@@ -1,11 +1,20 @@
-"""Retrieval evaluation: recall@k / MRR (retrieval.py) + question-set
-generation helpers (questions.py). Strict typing on this module (AGENTS.md)."""
+"""Evaluation: retrieval recall@k/MRR (retrieval.py), chat citations +
+abstention (chat_eval.py), question-set generation helpers (questions.py).
+Strict typing on this module (AGENTS.md)."""
 
+from orphee.evaluate.chat_eval import (
+    NEGATIVE_QUESTIONS,
+    ChatQuestionResult,
+    ChatReport,
+    evaluate_chat,
+    parse_citations,
+)
 from orphee.evaluate.questions import (
     anchor_tokens,
     build_messages,
     build_topic_messages,
     cluster_docs_by_keyword,
+    eligible_documents,
     extract_question,
     has_anchor,
     has_topic_anchor,
@@ -21,18 +30,24 @@ from orphee.evaluate.retrieval import (
 )
 
 __all__ = [
+    "ChatQuestionResult",
+    "ChatReport",
     "EvalQuestion",
+    "NEGATIVE_QUESTIONS",
     "QuestionResult",
     "RetrievalReport",
     "anchor_tokens",
+    "evaluate_chat",
     "build_messages",
     "build_topic_messages",
     "cluster_docs_by_keyword",
+    "eligible_documents",
     "evaluate_retrieval",
     "extract_question",
     "has_anchor",
     "has_topic_anchor",
     "load_questions",
     "mrr",
+    "parse_citations",
     "recall_at_k",
 ]

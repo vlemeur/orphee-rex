@@ -144,3 +144,9 @@ eval-retrieval *args:
 # e.g. just eval-compare results/eval/baseline.json results/eval/rerank.json
 eval-compare a b:
     uv run --locked python scripts/compare_reports.py {{a}} {{b}}
+
+# Chat eval: cited RAG pipeline over the questions (API cached) -> citations +
+# abstention scores. Report -> results/eval/chat.json
+# e.g. just eval-chat --k 8 --cutoff 2024-12-31 --limit 50
+eval-chat *args:
+    uv run --locked python scripts/eval_chat.py {{args}}

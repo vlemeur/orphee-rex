@@ -63,11 +63,15 @@ just store-build --limit 5000  # upsert chunks into the local Qdrant store (offl
 just retrieve "question" --k 8 # semantic search (numpy backend; --backend qdrant)
 just chat "Quels incidents INES de niveau 2 en 2023 ?" --k 8  # cited RAG answer
                                                          # (hybrid+rerank -> chat, cached;
-                                                         #  abstains if best cosine < 0.75)
+                                                         #  abstains if best cosine < 0.75;
+                                                         #  chat model: mistral-medium-latest,
+                                                         #  override with --chat-model)
 just ui              # Qdrant server (docker, pinned) + store build + Web UI :6333/dashboard
 just ui-down         # stop the dashboard container (storage volume kept)
 just make-questions --n 40 --topics 20 --cutoff 2024-12-31  # eval questions (API, cached)
 just eval-retrieval --k 20 --cutoff 2024-12-31 --hybrid  # recall@k/MRR -> results/eval/retrieval.json
+just eval-chat --k 8 --cutoff 2024-12-31 --limit 50       # chat citations + abstention -> results/eval/chat.json
+just eval-compare results/eval/hybrid.json results/eval/rerank.json  # paired diff + bootstrap 95% CI
 ```
 
 Scrapable sources (`--source`): `incident_notices` (INB, done — transport
