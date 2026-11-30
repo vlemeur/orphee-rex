@@ -1,0 +1,98 @@
+"""Semantic retrieval over the chunk store (query embedded via cached mistral-embed).
+
+Backends: numpy (default — exact cosine over data/processed/*.npy, no build
+step) or qdrant (embedded local collection built by `just store-build`).
+The query embedding goes through the payload-hash disk cache, so repeated
+queries never re-call the API. --max-freshness enforces the anti-leakage
+cutoff (chunks newer than the date are excluded before scoring).
+Examples:
+    uv run python scripts/retrieve.py "incident sur le système EDE en 2021" --k 5
+    uv run python scripts/retrieve.py "..." --backend qdrant --k 8 --json
+    uv run python scripts/retrieve.py "..." --max-freshness 2024-12-31 \
+        --source asnr-incident-notice
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+from datetime import date
+
+from orphee.embed import make_embedder
+from orphee.env import load_env
+from orphee.store.base import VectorStore
+from orphee.store.numpy_store import NumpyStore
+from orphee.store.qdrant_store import DEFAULT_COLLECTION, DEFAULT_STORE_DIR, QdrantStore
+
+
+def _build_store(args: argparse.Namespace, dim: int) -> VectorStore:
+    if args.backend == "numpy":
+        return NumpyStore.from_files(args.chunks, args.embeddings, args.embeddings_meta)
+    return QdrantStore(args.store_dir, collection=args.collection, dim=dim)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("query", help="natural-language question")
+    parser.add_argument("--backend", choices=["numpy", "qdrant"], default="numpy")
+    parser.add_argument("--k", type=int, default=8, help="number of chunks to return")
+    parser.add_argument(
+        "--max-freshness",
+        type=date.fromisoformat,
+        default=None,
+        metavar="YYYY-MM-DD",
+        help="anti-leakage cutoff: exclude chunks with max_freshness after this date",
+    )
+    parser.add_argument(
+        "--source",
+        action="append",
+        default=None,
+        help="restrict to this chunk source (repeatable), e.g. asnr-incident-notice",
+    )
+    parser.add_argument("--chunks", default="data/processed/chunks.jsonl")
+    parser.add_argument("--embeddings", default="data/processed/embeddings-mistral.npy")
+    parser.add_argument(
+        "--embeddings-meta", default="data/processed/embeddings-mistral.meta.json"
+    )
+    parser.add_argument("--store-dir", default=DEFAULT_STORE_DIR)
+    parser.add_argument("--collection", default=DEFAULT_COLLECTION)
+    parser.add_argument("--json", action="store_true", help="print results as JSONL")
+    args = parser.parse_args()
+    load_env()  # .env at project root, if present
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
+
+    embedder = make_embedder()
+    store = _build_store(args, dim=embedder.dim)
+    query_vec = embedder.embed([args.query])[0]
+    results = store.search(
+        query_vec, args.k, max_freshness=args.max_freshness, sources=args.source
+    )
+
+    if args.json:
+        for rank, hit in enumerate(results, start=1):
+            record = {
+                "rank": rank,
+                "score": hit.score,
+                **hit.chunk.model_dump(mode="json"),
+            }
+            print(json.dumps(record, ensure_ascii=False))
+        return
+    print(
+        f"store={store.name} dim={store.dim} count={store.count()} "
+        f"k={args.k} query={args.query!r}"
+    )
+    for rank, hit in enumerate(results, start=1):
+        c = hit.chunk
+        excerpt = c.text[:300].replace("\n", " ")
+        print(
+            f"\n#{rank}  score={hit.score:.4f}  {c.source}  "
+            f"publié={c.published}  freshness={c.max_freshness}"
+        )
+        print(f"    {c.title}")
+        print(f"    {c.url}")
+        print(f"    {excerpt}...")
+
+
+if __name__ == "__main__":
+    main()

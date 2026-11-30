@@ -21,6 +21,8 @@ just scrape --limit 50   # smoke: all sources, 50 docs each, into the raw cache 
 just scrape --source inspection_letters_inb --max-pages 3 --limit 30  # one source only
 just ingest              # raw cache -> parsed JSONL (offline), all sources
 just chunk && just embed # chunks -> embeddings (mistral-embed API, cached)
+just store-build --limit 5000  # upsert chunks into the local Qdrant store (offline)
+just retrieve "question" --k 8 # semantic search (numpy backend; --backend qdrant)
 ```
 
 Scrapable sources (`--source`): `incident_notices` (INB, done — transport

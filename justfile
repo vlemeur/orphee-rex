@@ -67,3 +67,17 @@ chunk *args:
 # e.g. just embed --limit 200
 embed *args:
     uv run --locked python scripts/embed.py {{args}}
+
+# Build/refresh the embedded Qdrant store from chunks + embeddings (local
+# mode: no server, offline). The numpy backend needs no build step — it reads
+# chunks.jsonl + .npy directly.
+# e.g. just store-build --limit 5000   ·   just store-build
+store-build *args:
+    uv run --locked python scripts/build_store.py {{args}}
+
+# Semantic retrieval: embed the query (cached mistral-embed) and top-k search.
+# e.g. just retrieve "incident sur le système EDE en 2021" --k 5
+#      just retrieve "..." --backend qdrant --max-freshness 2024-12-31 \
+#          --source asnr-incident-notice --json
+retrieve *args:
+    uv run --locked python scripts/retrieve.py {{args}}
