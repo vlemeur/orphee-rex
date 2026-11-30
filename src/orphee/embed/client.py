@@ -90,6 +90,23 @@ class MistralEmbedder:
         self.cache.put(key, data)
         return data
 
+    def _embed_batch(self, batch: list[str]) -> list[list[float]]:
+        """POST one batch. On the API's per-request token cap (400, code 3210
+        "Too many tokens overall"), split the batch in half and retry. Batches
+        that fit keep their exact payload, so disk-cache hits are preserved."""
+        try:
+            data = self._post({"model": self.model, "input": batch})
+        except RuntimeError as exc:
+            if len(batch) > 1 and "Too many tokens" in str(exc):
+                mid = len(batch) // 2
+                logger.info("batch of %d inputs over token cap, splitting", len(batch))
+                return self._embed_batch(batch[:mid]) + self._embed_batch(batch[mid:])
+            raise
+        vecs = [item["embedding"] for item in data["data"]]
+        if len(vecs) != len(batch):
+            raise RuntimeError("embedding count mismatch in API response")
+        return vecs
+
     def embed(self, texts: list[str]) -> np.ndarray:
         all_vecs: list[list[float]] = []
         n_batches = (len(texts) + self.batch_size - 1) // self.batch_size
@@ -99,12 +116,7 @@ class MistralEmbedder:
             unit="batch",
             total=n_batches,
         ):
-            batch = texts[start : start + self.batch_size]
-            data = self._post({"model": self.model, "input": batch})
-            vecs = [item["embedding"] for item in data["data"]]
-            if len(vecs) != len(batch):
-                raise RuntimeError("embedding count mismatch in API response")
-            all_vecs.extend(vecs)
+            all_vecs.extend(self._embed_batch(texts[start : start + self.batch_size]))
         matrix = np.asarray(all_vecs, dtype=np.float32)
         if matrix.size == 0:
             return np.zeros((0, self.dim), dtype=np.float32)

@@ -70,6 +70,34 @@ def test_mistral_embedder_batches_and_caches(tmp_path) -> None:
     assert len(session.calls) == 3  # all cached, no new API call
 
 
+def test_mistral_embedder_splits_batch_on_token_cap(tmp_path) -> None:
+    class TokenCapSession(FakeSession):
+        def post(self, url: str, json: dict, timeout: float) -> FakeResponse:
+            if url.endswith("/embeddings") and len(json["input"]) > 2:
+                return FakeResponse(
+                    {
+                        "object": "error",
+                        "message": "Too many tokens overall, split into more batches.",
+                        "code": "3210",
+                    },
+                    status_code=400,
+                )
+            return super().post(url, json, timeout)
+
+    session = TokenCapSession()
+    emb = MistralEmbedder(
+        api_key="t", cache_dir=tmp_path / "api", session=session, batch_size=4
+    )
+    texts = [f"texte {i}" for i in range(6)]
+    m = emb.embed(texts)
+    assert m.shape == (6, MISTRAL_EMBED_DIM)
+    sizes = [len(j["input"]) for u, j in session.calls if u.endswith("/embeddings")]
+    # the rejected 4-batch is not recorded by the fake; halves 2+2 then the 2-batch
+    assert sizes == [2, 2, 2]
+    # row order preserved: the fake encodes len(text) % 7 in every dim
+    assert [m[i][0] for i in range(6)] == [float(len(t) % 7) for t in texts]
+
+
 def test_mistral_embedder_requires_key(tmp_path, monkeypatch) -> None:
     monkeypatch.delenv("MISTRAL_API_KEY", raising=False)
     with pytest.raises(ValueError, match="MISTRAL_API_KEY"):
