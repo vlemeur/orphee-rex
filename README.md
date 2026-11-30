@@ -12,6 +12,36 @@ next — chat and embeddings on the Mistral API (mistral-embed). Budget: 0 EUR
 out of pocket: every API call is cached on disk by payload hash, and the Vibe
 Pro subscription covers the API usage with its monthly credit.
 
+## Architecture
+
+<img src="docs/architecture.svg" alt="orphee-rex architecture" width="100%">
+
+Regenerate the diagram with `just diagram` (stdlib only, offline). Tech logos are
+vendored from simple-icons (CC0-1.0) in `docs/logos/` and inlined into the SVG, so
+it renders identically in a browser, on GitHub, or exported to PNG.
+`data/` and `results/` are gitignored and reproducible via the `just` recipes.
+
+## Design choices
+
+- **One embed path**: mistral-embed via La Plateforme only; every chunk is embedded as
+  citation-header + raw text. Every API call is disk-cached by payload hash
+  (`results/cache/mistral/`), so re-runs cost 0 EUR.
+- **Char-based chunking** (~2000 chars / 400 overlap): the embed tokenizer is not public
+  and its 8192-token input window dwarfs our chunks, so counting chars is enough.
+- **Hybrid retrieval = RRF (Reciprocal Rank Fusion)**: the vector ranking and the
+  lexical ranking are fused by summing `1 / (rrf_k + rank)` over both lists
+  (`rrf_k = 20`) — scale-free, unlike adding a lexical weight to cosine scores, which
+  are all ~0.9 here. It runs over the vector top-1000 plus lexical overlap on
+  structured anchors (x3), title (x2), body (x2) — 93% of the corpus is inspection
+  letters with generic prose. Measured on the eval set (k=30, cutoff 2024-12-31):
+  recall@30 0.726 -> 0.776, MRR 0.532 -> 0.607.
+- **Anti-leakage by construction**: every chunk carries `max_freshness`; eval search is
+  filtered by the cutoff; `results/eval/holdout.jsonl` is sealed and scored once.
+- **Two stores**: NumpyStore (exact cosine, eval default) and Qdrant (local + pinned
+  docker server for the `:6333` dashboard).
+- **Offline tests, secrets in `.env`**: no network in tests; `MISTRAL_API_KEY` never
+  in code or logs.
+
 ## Run
 
 ```bash

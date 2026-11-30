@@ -56,6 +56,10 @@ scrape *args:
 ingest *args:
     uv run --locked python scripts/ingest.py {{args}}
 
+# Regenerate the architecture diagram (docs/architecture.svg, stdlib only, offline)
+diagram:
+    uv run --locked python scripts/make_diagram.py
+
 # Chunk the interim JSONL into embeddable chunks (offline: boilerplate cleaned).
 # Sized in chars: 2000 chars ≈ 500 tokens.
 # e.g. just chunk --max-chars 1200 --overlap-chars 240
