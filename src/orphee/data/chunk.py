@@ -106,6 +106,22 @@ def chunk_text(text: str, max_chars: int, overlap_chars: int) -> list[str]:
     return chunks
 
 
+# Structured anchor fields copied from the source document into every chunk
+# (absent on sources that don't define them -> None).
+_STRUCTURED_FIELDS = (
+    "site",
+    "site_detail",
+    "chapo",
+    "ines_level",
+    "reactor",
+    "outage_kind",
+    "reference",
+    "division",
+    "inspection_date",
+    "theme",
+)
+
+
 def chunk_document(
     doc: AsnrDocument,
     max_chars: int = DEFAULT_MAX_CHARS,
@@ -115,6 +131,7 @@ def chunk_document(
     body = clean_for_chunking(doc.body, doc.source)
     texts = chunk_text(body, max_chars, overlap_chars)
     n = len(texts)
+    anchors = {f: getattr(doc, f, None) for f in _STRUCTURED_FIELDS}
     return [
         Chunk(
             chunk_id=f"{doc.id}#{i}",
@@ -128,6 +145,7 @@ def chunk_document(
             n_chunks=n,
             text=t,
             n_chars=len(t),
+            **anchors,
         )
         for i, t in enumerate(texts)
     ]
@@ -198,26 +216,14 @@ def load_chunks(path: Path | str) -> list[Chunk]:
     ]
 
 
-# Inspection-letter titles can be huge (the theme capture is greedy: mean
-# ~12k chars, max ~222k) — truncate the header title so the prefix stays a
-# small, useful signal. The INSSN reference sits at the start and survives.
-MAX_PREFIX_TITLE_CHARS = 300
-
-
 def chunk_embed_text(chunk: Chunk) -> str:
-    """The one and only text sent to the embedder for a chunk.
+    """The one and only text sent to the embedder for a chunk: its raw text.
 
-    The citation metadata is prepended as a one-line header so EVERY chunk
-    vector carries its document identity (title/source/date/url) — this is
-    what makes inspection letters (93% of the corpus, whose mid-document
-    chunks are generic prose) retrievable beyond their first chunk.
-    chunks.jsonl on disk keeps the raw text; the prefix exists only here.
+    A citation-metadata prefix was measured on the eval set and hurt recall
+    (recall@30 0.695 vs 0.726 raw, cutoff 2024-12-31): inspection-letter
+    titles are unbounded body text (median ~6k chars, max ~222k), so the
+    prefix was near-identical boilerplate across 93% of the corpus and blurred
+    the vectors. The discriminative anchors instead live in ``Chunk.meta``
+    (structured fields) and drive the hybrid lexical side — 0 API cost.
     """
-    title = chunk.title
-    if len(title) > MAX_PREFIX_TITLE_CHARS:
-        title = title[: MAX_PREFIX_TITLE_CHARS - 1] + "…"
-    header = (
-        f"[Document: {title} | source: {chunk.source} | "
-        f"publié le {chunk.published} | {chunk.url}]"
-    )
-    return f"{header}\n{chunk.text}"
+    return chunk.text

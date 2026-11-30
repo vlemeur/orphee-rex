@@ -33,9 +33,9 @@ def main() -> None:
         action="store_true",
         help="re-rank the vector top-N with a lexical score on title+text",
     )
-    parser.add_argument("--candidates", type=int, default=200)
+    parser.add_argument("--candidates", type=int, default=1000)
     parser.add_argument(
-        "--rrf-k", type=int, default=60, help="RRF fusion constant (hybrid mode)"
+        "--rrf-k", type=int, default=20, help="RRF fusion constant (hybrid mode)"
     )
     parser.add_argument(
         "--rank-probe",

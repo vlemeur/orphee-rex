@@ -11,7 +11,7 @@ from orphee.data.chunk import (
     clean_for_chunking,
     load_chunks,
 )
-from orphee.data.models import Chunk, IncidentNotice
+from orphee.data.models import Chunk, IncidentNotice, InspectionLetter
 
 
 def _notice(body: str) -> IncidentNotice:
@@ -127,27 +127,49 @@ def test_chunk_corpus_roundtrip(tmp_path: Path, synthetic_notice_html: str) -> N
     assert all("Lightbox" not in c.text for c in chunks)
 
 
-def test_chunk_embed_text_always_prefixes_meta() -> None:
+def test_chunk_embed_text_is_raw_text() -> None:
+    # Measured on the eval set: a metadata prefix HURT recall (letter titles
+    # are unbounded body text -> identical boilerplate prefix on 93% of the
+    # corpus). The one embed text is the raw chunk text; anchors live in meta.
     chunks = chunk_document(_notice("corps utile."))
     c = chunks[0]
-    embed_text = chunk_embed_text(c)
-    assert embed_text.endswith("\ncorps utile.")
-    header = embed_text.splitlines()[0]
-    assert c.title in header
-    assert c.source in header
-    assert str(c.published) in header
-    assert c.url in header
-    # disk text is untouched: only the embedded text carries the header
-    assert c.text == "corps utile."
+    assert chunk_embed_text(c) == c.text == "corps utile."
 
 
-def test_chunk_embed_text_truncates_huge_letter_titles() -> None:
-    # inspection-letter titles can be ~200k chars (greedy theme capture):
-    # the header must stay small, keeping the INSSN reference at the start
-    doc = _notice("corps utile.")
-    letter_title = "Lettre de suite d'inspection INSSN-LYO-2014-0365 — " + "x" * 5000
-    chunks = chunk_document(doc.model_copy(update={"title": letter_title}))
-    c = chunks[0]
-    header = chunk_embed_text(c).splitlines()[0]
-    assert len(header) < 600
-    assert "INSSN-LYO-2014-0365" in header
+def test_chunk_document_propagates_structured_fields() -> None:
+    notice = IncidentNotice(
+        id="doc-2",
+        url="https://asnr.test/avis/doc-2",
+        title="Avis incident",
+        published=date(2020, 1, 1),
+        body="corps",
+        site="Centrale nucléaire de Belleville-sur-Loire",
+        site_detail="Réacteurs de 1300 MWe - EDF",
+        ines_level=1,
+    )
+    (c,) = chunk_document(notice)
+    assert c.site == "Centrale nucléaire de Belleville-sur-Loire"
+    assert c.ines_level == 1
+    assert "Belleville-sur-Loire" in c.meta
+    assert str(c.ines_level) in c.meta
+
+    letter = InspectionLetter(
+        id="INSSN-LYO-2014-0365",
+        url="https://asnr.test/INSSN-LYO-2014-0365.pdf",
+        title="Lettre de suite d'inspection INSSN-LYO-2014-0365",
+        published=date(2014, 5, 1),
+        reference="INSSN-LYO-2014-0365",
+        division="LYO",
+        inspection_date=date(2014, 4, 2),
+        theme="surveillance des activités",
+        pdf_pages=7,
+        body="corps de la lettre",
+    )
+    (lc,) = chunk_document(letter)
+    assert lc.reference == "INSSN-LYO-2014-0365"
+    assert lc.division == "LYO"
+    assert lc.theme == "surveillance des activités"
+    assert lc.inspection_date == date(2014, 4, 2)
+    assert lc.site is None  # letters leave site null; it lives in the body
+    for anchor in ("INSSN-LYO-2014-0365", "surveillance des activités", "2014-04-02"):
+        assert anchor in lc.meta

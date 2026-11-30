@@ -1,20 +1,24 @@
 """Hybrid vector + lexical search via reciprocal rank fusion (RRF).
 
 The vector store retrieves the top-``candidates`` chunks by cosine; each hit
-also gets a lexical overlap score (query tokens vs chunk TITLE tokens x2 +
-body tokens x1, normalized to [0, 1]); the two rankings are fused with RRF:
+also gets a lexical overlap score — query tokens vs the chunk's TITLE (truncated
+to 300 chars) x2, its structured ANCHORS (site, INSSN reference, theme,
+division, dates, INES level) x3, and its body x2, normalized to [0, 1] — and
+the two rankings are fused with RRF:
 
     score = 1/(rrf_k + rank_vector) + 1/(rrf_k + rank_lexical)
 
 RRF is scale-free (unlike adding a lexical weight to cosine scores, which are
-all ~0.9 here), and with ~200 candidates the zero-lexical hits get poor
-lexical ranks, so a gold doc with a title match is promoted. Why: inspection
-letters are 93% of our corpus and their chunk text is generic prose — the
-discriminative signal (INSSN reference, theme, site) lives in the TITLE, which
-the body embedding alone cannot see. No re-embedding needed (0 API cost).
+all ~0.9 here). The candidate pool must be WIDE (1000, not 200): inspection
+letters are 93% of our corpus and their chunk text is generic prose, so a
+gold letter often sits at vector rank 100-1000 — inside the pool, where a
+lexical anchor match (reference, site, theme, date) can still promote it.
+No re-embedding needed (0 API cost).
 
-Measured offline on the 52-question eval set (k=20, cutoff 2024-12-31):
-RRF k=60 lifts q* recall 0.750 -> 0.800 vs pure vector.
+Measured offline on the 53-question eval set (k=30, cutoff 2024-12-31):
+title x2 + body x1 @ candidates=200, rrf_k=60  -> recall 0.726, MRR 0.532
+title300 x2 + anchors x3 + body x2 @ candidates=1000, rrf_k=20
+                                               -> recall 0.776, MRR 0.607
 """
 
 from __future__ import annotations
@@ -24,27 +28,44 @@ from datetime import date
 
 import numpy as np
 
+from orphee.data.models import MAX_META_TITLE_CHARS, Chunk
 from orphee.store.base import ScoredChunk, VectorStore
 from orphee.textutil import DEFAULT_STOPWORDS, NUCLEAR_GENERIC, tokens
+
+# Lexical weights: structured anchors are the strongest signal, then the
+# (truncated) title, then the body. Denominator = (TITLE + ANCHOR) * |q|.
+TITLE_WEIGHT = 2
+ANCHOR_WEIGHT = 3
+BODY_WEIGHT = 2
 
 
 class HybridSearcher:
     """Re-ranks a VectorStore's top-N candidates with RRF(vector, lexical)."""
 
     def __init__(
-        self, store: VectorStore, candidates: int = 200, rrf_k: int = 60
+        self, store: VectorStore, candidates: int = 1000, rrf_k: int = 20
     ) -> None:
         self.store = store
         self.candidates = candidates
         self.rrf_k = rrf_k
 
-    def lexical(self, query_tokens: set[str], title: str, text: str) -> float:
-        """Normalized overlap of query tokens with title (x2) + body (x1)."""
+    def lexical(self, query_tokens: set[str], chunk: Chunk) -> float:
+        """Normalized overlap of query tokens with title300 (x2) + anchors
+        (x3) + body (x2)."""
         if not query_tokens:
             return 0.0
-        overlap = 2 * len(query_tokens & tokens(title, stopwords=DEFAULT_STOPWORDS))
-        overlap += len(query_tokens & tokens(text, stopwords=DEFAULT_STOPWORDS))
-        return min(1.0, overlap / max(1, 2 * len(query_tokens)))
+        n = len(query_tokens)
+        title_tokens = tokens(
+            chunk.title[:MAX_META_TITLE_CHARS], stopwords=DEFAULT_STOPWORDS
+        )
+        anchor_tokens = tokens(chunk.anchors, stopwords=DEFAULT_STOPWORDS)
+        body_tokens = tokens(chunk.text, stopwords=DEFAULT_STOPWORDS)
+        overlap = (
+            TITLE_WEIGHT * len(query_tokens & title_tokens)
+            + ANCHOR_WEIGHT * len(query_tokens & anchor_tokens)
+            + BODY_WEIGHT * len(query_tokens & body_tokens)
+        )
+        return min(1.0, overlap / max(1, (TITLE_WEIGHT + ANCHOR_WEIGHT) * n))
 
     def search(
         self,
@@ -65,7 +86,7 @@ class HybridSearcher:
         q = tokens(query_text, stopwords=DEFAULT_STOPWORDS) - NUCLEAR_GENERIC
         if not q:
             return hits[:k]
-        lex = [self.lexical(q, h.chunk.title, h.chunk.text) for h in hits]
+        lex = [self.lexical(q, h.chunk) for h in hits]
         n = len(hits)
         rrf = [0.0] * n
         by_vector = sorted(range(n), key=lambda i: -hits[i].score)

@@ -18,6 +18,7 @@ def make_chunk(
     title: str,
     text: str,
     max_freshness: date = date(2024, 1, 1),
+    **anchors: Any,
 ) -> Chunk:
     return Chunk(
         chunk_id=chunk_id,
@@ -31,6 +32,7 @@ def make_chunk(
         n_chunks=1,
         text=text,
         n_chars=len(text),
+        **anchors,
     )
 
 
@@ -65,24 +67,53 @@ class FakeStore:
 
 
 class TestLexical:
-    def test_full_title_match(self) -> None:
+    # weights: title300 x2 + anchors x3 + body x2, denominator 5 * |q|
+
+    def test_title_match(self) -> None:
         hybrid = HybridSearcher(FakeStore([]))
-        q = {"pompe", "primaire"}
-        assert hybrid.lexical(q, "Pompe primaire du réacteur 1", "texte") == 1.0
+        c = make_chunk("c#0", "Pompe primaire du réacteur 1", "texte")
+        assert hybrid.lexical({"pompe", "primaire"}, c) == (2 * 2) / (5 * 2)
 
     def test_no_match(self) -> None:
         hybrid = HybridSearcher(FakeStore([]))
-        assert hybrid.lexical({"pompe"}, "Soupape du circuit", "texte") == 0.0
+        c = make_chunk("c#0", "Soupape du circuit", "texte")
+        assert hybrid.lexical({"pompe"}, c) == 0.0
 
-    def test_body_match_counts_once_title_twice(self) -> None:
+    def test_body_match_counts_twice(self) -> None:
         hybrid = HybridSearcher(FakeStore([]))
-        # q = {pompe, primaire}; title has pompe (x2), body has primaire (x1)
-        score = hybrid.lexical({"pompe", "primaire"}, "Pompe auxiliaire", "primaire")
-        assert score == (2 * 1 + 1) / (2 * 2)
+        # q = {pompe, primaire}; title has pompe (x2), body has primaire (x2)
+        c = make_chunk("c#0", "Pompe auxiliaire", "primaire")
+        assert hybrid.lexical({"pompe", "primaire"}, c) == (2 + 2) / (5 * 2)
+
+    def test_structured_anchors_match(self) -> None:
+        # the discriminative signal for letters/notices is in the structured
+        # fields (site, reference...), not the body
+        hybrid = HybridSearcher(FakeStore([]))
+        c = make_chunk(
+            "INSSN-OLS-2023-0737#0",
+            "Lettre de suite",  # no ref in the title: only anchors can match
+            "texte générique de la lettre",
+            reference="INSSN-OLS-2023-0737",
+            division="OLS",
+        )
+        # anchors tokens: {inssn, 2023, 0737} ("ols" is < 4 chars, dropped)
+        assert hybrid.lexical({"inssn", "2023", "0737"}, c) == (3 * 3) / (5 * 3)
+        c2 = make_chunk(
+            "c#0", "Avis", "texte", site="Centrale nucléaire de Dampierre-en-Burly"
+        )
+        assert hybrid.lexical({"dampierre", "burly"}, c2) == (3 * 2) / (5 * 2)
+
+    def test_anchors_outweigh_body(self) -> None:
+        hybrid = HybridSearcher(FakeStore([]))
+        q = {"dampierre"}
+        body_only = make_chunk("a#0", "Avis", "centrale de Dampierre-en-Burly")
+        anchor = make_chunk("b#0", "Avis", "texte", site="Dampierre-en-Burly")
+        assert hybrid.lexical(q, anchor) > hybrid.lexical(q, body_only)
 
     def test_empty_query(self) -> None:
         hybrid = HybridSearcher(FakeStore([]))
-        assert hybrid.lexical(set(), "Pompe", "pompe") == 0.0
+        c = make_chunk("c#0", "Pompe", "pompe")
+        assert hybrid.lexical(set(), c) == 0.0
 
 
 class TestHybridSearch:

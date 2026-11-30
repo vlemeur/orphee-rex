@@ -1,7 +1,7 @@
 """Embed the chunks with mistral-embed (La Plateforme API, disk-cached).
 
 Reads data/processed/chunks.jsonl, embeds chunk_embed_text(c) for each chunk
-(citation-metadata header prepended — the one and only embed text), and writes
+(the raw chunk text — the one and only embed text), and writes
 embeddings-mistral.npy (n_chunks x dim, float32, row order = chunks file
 order) + a .meta.json sidecar. Every API batch is cached by payload hash
 under results/cache/mistral/, so re-runs only call the API for new chunks.

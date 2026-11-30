@@ -99,12 +99,20 @@ class InspectionLetter(AsnrDocument):
     body: str  # full text extracted from the PDF
 
 
+# Inspection-letter titles are unbounded body text (greedy theme capture) —
+# truncated for the lexical meta string; the structured fields carry the rest.
+MAX_META_TITLE_CHARS = 300
+
+
 class Chunk(BaseModel):
     """One embeddable chunk of an ASNR document, with its citation metadata.
 
     ``max_freshness`` is copied from the source document (anti-leakage): the
     eval pipeline must never retrieve a chunk whose max_freshness is after the
-    eval cutoff.
+    eval cutoff. The optional structured fields are copied from the source
+    document as well: they are the discriminative anchors for retrieval
+    (inspection-letter bodies are generic prose — the site / reference /
+    theme live in the parsed fields, not in the body).
     """
 
     chunk_id: str  # "<doc_id>#<chunk_index>"
@@ -118,6 +126,49 @@ class Chunk(BaseModel):
     n_chunks: int
     text: str
     n_chars: int
+    # Structured anchors copied from the source document when present.
+    site: str | None = None
+    site_detail: str | None = None
+    chapo: str | None = None
+    ines_level: int | None = None
+    reactor: str | None = None
+    outage_kind: str | None = None
+    reference: str | None = None
+    division: str | None = None
+    inspection_date: date | None = None
+    theme: str | None = None
+
+    @property
+    def anchors(self) -> str:
+        """Structured anchor fields as one string (no title), for lexical matching."""
+        parts = []
+        for value in (
+            self.site,
+            self.site_detail,
+            self.chapo,
+            self.ines_level,
+            self.reactor,
+            self.outage_kind,
+            self.reference,
+            self.division,
+            self.inspection_date,
+            self.theme,
+        ):
+            if value is not None:
+                parts.append(str(value))
+        return " ".join(parts)
+
+    @property
+    def meta(self) -> str:
+        """Truncated title + structured anchors, for lexical matching.
+
+        Inspection-letter titles are unbounded body text (median ~6k chars,
+        max ~222k) — truncated here so lexical scoring stays fast and the
+        useful head (INSSN reference, theme) is what remains.
+        """
+        title = self.title[:MAX_META_TITLE_CHARS]
+        anchors = self.anchors
+        return f"{title} {anchors}" if anchors else title
 
 
 # Discriminated union over the "source" literal — validates any interim JSONL line.

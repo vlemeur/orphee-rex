@@ -64,9 +64,9 @@ def main() -> None:
         help="re-rank the vector top-N with a lexical score on title+text "
         "(helps inspection letters, whose signal is in the title)",
     )
-    parser.add_argument("--candidates", type=int, default=200)
+    parser.add_argument("--candidates", type=int, default=1000)
     parser.add_argument(
-        "--rrf-k", type=int, default=60, help="RRF fusion constant (hybrid mode)"
+        "--rrf-k", type=int, default=20, help="RRF fusion constant (hybrid mode)"
     )
     parser.add_argument("--json", action="store_true", help="print results as JSONL")
     args = parser.parse_args()
