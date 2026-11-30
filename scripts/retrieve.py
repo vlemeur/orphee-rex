@@ -71,9 +71,10 @@ def main() -> None:
     parser.add_argument(
         "--rerank",
         action="store_true",
-        help="re-score the fused top-pool with Mistral's cross-encoder reranker "
-        "(API, disk-cached)",
+        help="re-score the fused top-pool with a reranker (default backend: llm, "
+        "disk-cached)",
     )
+    parser.add_argument("--rerank-backend", choices=["llm", "api"], default="llm")
     parser.add_argument("--rerank-pool", type=int, default=100)
     parser.add_argument("--json", action="store_true", help="print results as JSONL")
     args = parser.parse_args()
@@ -101,7 +102,9 @@ def main() -> None:
             store,
             candidates=args.candidates,
             rrf_k=args.rrf_k,
-            reranker=make_reranker() if args.rerank else None,
+            reranker=(
+                make_reranker(backend=args.rerank_backend) if args.rerank else None
+            ),
             rerank_pool=args.rerank_pool,
         )
         results = searcher.search(

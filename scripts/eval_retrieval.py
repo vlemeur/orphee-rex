@@ -40,7 +40,13 @@ def main() -> None:
     parser.add_argument(
         "--rerank",
         action="store_true",
-        help="re-score the fused top-pool with Mistral's cross-encoder reranker",
+        help="re-score the fused top-pool with a reranker (default backend: llm)",
+    )
+    parser.add_argument(
+        "--rerank-backend",
+        choices=["llm", "api"],
+        default="llm",
+        help="llm = listwise chat reranker (default); api = POST /v1/rerank",
     )
     parser.add_argument("--rerank-pool", type=int, default=100)
     parser.add_argument(
@@ -96,7 +102,9 @@ def main() -> None:
             store,
             candidates=args.candidates,
             rrf_k=args.rrf_k,
-            reranker=make_reranker() if args.rerank else None,
+            reranker=(
+                make_reranker(backend=args.rerank_backend) if args.rerank else None
+            ),
             rerank_pool=args.rerank_pool,
         )
     report = evaluate_retrieval(

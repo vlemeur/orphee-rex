@@ -35,8 +35,10 @@ it renders identically in a browser, on GitHub, or exported to PNG.
   structured anchors (x3), title (x2), body (x2) — 93% of the corpus is inspection
   letters with generic prose. Measured on the eval set (k=30, cutoff 2024-12-31):
   recall@30 0.726 -> 0.776, MRR 0.532 -> 0.607.
-- **Optional cross-encoder reranking**: `--rerank` re-scores the fused top-100 with
-  Mistral's reranker (`POST /v1/rerank`, disk-cached like everything else).
+- **Optional reranking**: `--rerank` re-scores the fused top-100 with a listwise LLM
+  reranker (one cached `mistral-small-latest` call per query ranking the pool as JSON;
+  `--rerank-backend api` uses `POST /v1/rerank` if/when La Plateforme exposes it —
+  it 404s today).
 - **Eval statistics**: compare two runs with `just eval-compare a.json b.json`
   (paired diff + bootstrap 95% CI). ~50 questions only resolve >=10-point effects —
   grow the set (`just make-questions --n 180 --topics 30 --cutoff ...`) for finer deltas.

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import os
+import time
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -30,6 +31,36 @@ MISTRAL_EMBED_MODEL = "mistral-embed"  # 1024-d, 8192-token input window
 MISTRAL_EMBED_DIM = 1024
 DEFAULT_CHAT_MODEL = "mistral-small-latest"
 DEFAULT_TIMEOUT_S = 120.0
+# 429 backoff: base seconds, doubled per retry, capped; Retry-After wins if sent.
+# Tests monkeypatch this to 0.
+RATE_LIMIT_BACKOFF_S = 2.0
+RATE_LIMIT_MAX_RETRIES = 8
+
+
+def post_json_with_retry(
+    session: SessionLike, url: str, payload: dict[str, Any], timeout_s: float
+) -> Any:
+    """POST JSON with exponential backoff on 429 (rate limit). Other >=400 raise."""
+    delay = RATE_LIMIT_BACKOFF_S
+    for attempt in range(RATE_LIMIT_MAX_RETRIES + 1):
+        resp = session.post(url, json=payload, timeout=timeout_s)
+        if resp.status_code == 429 and attempt < RATE_LIMIT_MAX_RETRIES:
+            headers = getattr(resp, "headers", None) or {}
+            retry_after = headers.get("Retry-After")
+            sleep_s = float(retry_after) if retry_after else delay
+            logger.info(
+                "429 rate limited, retrying in %.1fs (%d/%d)",
+                sleep_s,
+                attempt + 1,
+                RATE_LIMIT_MAX_RETRIES,
+            )
+            time.sleep(min(sleep_s, 60.0))
+            delay = min(delay * 2, 60.0)
+            continue
+        if resp.status_code >= 400:
+            raise RuntimeError(f"Mistral API {resp.status_code}: {resp.text[:300]}")
+        return resp
+    raise RuntimeError("Mistral API 429: rate limited, retries exhausted")
 
 
 class Embedder(Protocol):
@@ -81,11 +112,9 @@ class MistralEmbedder:
             return cached
         n_inputs = len(payload["input"])
         logger.info("API call: embeddings %s (%d inputs)", payload["model"], n_inputs)
-        resp = self.session.post(
-            f"{API_BASE}/embeddings", json=payload, timeout=self.timeout_s
+        resp = post_json_with_retry(
+            self.session, f"{API_BASE}/embeddings", payload, self.timeout_s
         )
-        if resp.status_code >= 400:
-            raise RuntimeError(f"Mistral API {resp.status_code}: {resp.text[:300]}")
         data = resp.json()
         self.cache.put(key, data)
         return data
@@ -155,11 +184,9 @@ class MistralChat:
         if cached is not None:
             return str(cached["choices"][0]["message"]["content"])
         logger.info("API call: chat/completions %s", model)
-        resp = self.session.post(
-            f"{API_BASE}/chat/completions", json=payload, timeout=self.timeout_s
+        resp = post_json_with_retry(
+            self.session, f"{API_BASE}/chat/completions", payload, self.timeout_s
         )
-        if resp.status_code >= 400:
-            raise RuntimeError(f"Mistral API {resp.status_code}: {resp.text[:300]}")
         data = resp.json()
         self.cache.put(key, data)
         return str(data["choices"][0]["message"]["content"])

@@ -114,6 +114,45 @@ def test_mistral_embedder_api_error(tmp_path) -> None:
         emb.embed(["x"])
 
 
+def test_429_retried_with_backoff(tmp_path, monkeypatch) -> None:
+    import orphee.embed.client as client_mod
+
+    monkeypatch.setattr(client_mod, "RATE_LIMIT_BACKOFF_S", 0.0)
+
+    class FlakySession(FakeSession):
+        def __init__(self) -> None:
+            super().__init__()
+            self.n = 0
+
+        def post(self, url: str, json: dict, timeout: float) -> FakeResponse:
+            if url.endswith("/embeddings"):
+                self.n += 1
+                if self.n <= 2:
+                    return FakeResponse({"error": "rate limited"}, status_code=429)
+            return super().post(url, json, timeout)
+
+    session = FlakySession()
+    emb = MistralEmbedder(api_key="t", cache_dir=tmp_path / "api", session=session)
+    m = emb.embed(["texte test"])
+    assert m.shape == (1, MISTRAL_EMBED_DIM)
+    assert session.n == 3  # 2 x 429 + 1 success
+
+
+def test_429_exhausted_raises(tmp_path, monkeypatch) -> None:
+    import orphee.embed.client as client_mod
+
+    monkeypatch.setattr(client_mod, "RATE_LIMIT_BACKOFF_S", 0.0)
+    monkeypatch.setattr(client_mod, "RATE_LIMIT_MAX_RETRIES", 2)
+
+    class Always429(FakeSession):
+        def post(self, url: str, json: dict, timeout: float) -> FakeResponse:
+            return FakeResponse({"error": "rate limited"}, status_code=429)
+
+    emb = MistralEmbedder(api_key="t", cache_dir=tmp_path / "api", session=Always429())
+    with pytest.raises(RuntimeError, match="429"):
+        emb.embed(["x"])
+
+
 def test_mistral_chat_cached(tmp_path) -> None:
     session = FakeSession()
     chat = MistralChat(api_key="t", cache_dir=tmp_path / "api", session=session)
