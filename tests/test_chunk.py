@@ -4,6 +4,7 @@ from datetime import date
 from pathlib import Path
 
 from orphee.data.chunk import (
+    MAX_HEADER_CHARS,
     chunk_corpus,
     chunk_document,
     chunk_embed_text,
@@ -14,7 +15,7 @@ from orphee.data.chunk import (
 from orphee.data.models import Chunk, IncidentNotice, InspectionLetter
 
 
-def _notice(body: str) -> IncidentNotice:
+def _notice(body: str, **fields) -> IncidentNotice:
     return IncidentNotice(
         id="doc-1",
         url="https://asnr.test/avis/doc-1",
@@ -22,6 +23,7 @@ def _notice(body: str) -> IncidentNotice:
         published=date(2020, 1, 1),
         updated=date(2021, 6, 1),
         body=body,
+        **fields,
     )
 
 
@@ -127,13 +129,29 @@ def test_chunk_corpus_roundtrip(tmp_path: Path, synthetic_notice_html: str) -> N
     assert all("Lightbox" not in c.text for c in chunks)
 
 
-def test_chunk_embed_text_is_raw_text() -> None:
-    # Measured on the eval set: a metadata prefix HURT recall (letter titles
-    # are unbounded body text -> identical boilerplate prefix on 93% of the
-    # corpus). The one embed text is the raw chunk text; anchors live in meta.
-    chunks = chunk_document(_notice("corps utile."))
-    c = chunks[0]
-    assert chunk_embed_text(c) == c.text == "corps utile."
+def test_chunk_embed_text_prepends_structured_header() -> None:
+    # contextual header (Anthropic contextual retrieval): clean anchors on the
+    # first line, raw chunk text after; the disk text is untouched
+    notice = _notice(
+        "corps utile.", site="Centrale nucléaire de Belleville-sur-Loire", ines_level=1
+    )
+    (c,) = chunk_document(notice)
+    embed_text = chunk_embed_text(c)
+    header, _, body = embed_text.partition("\n")
+    assert body == c.text == "corps utile."
+    assert header.startswith("[Document: ")
+    assert "Événement test" in header
+    assert "site: Centrale nucléaire de Belleville-sur-Loire" in header
+    assert "INES: 1" in header
+    assert c.url in header
+    assert len(header) <= MAX_HEADER_CHARS + 2
+
+
+def test_chunk_embed_text_header_capped_on_huge_titles() -> None:
+    doc = _notice("corps utile.").model_copy(update={"title": "x" * 5000})
+    (c,) = chunk_document(doc)
+    header = chunk_embed_text(c).splitlines()[0]
+    assert len(header) <= MAX_HEADER_CHARS + 2
 
 
 def test_chunk_document_propagates_structured_fields() -> None:

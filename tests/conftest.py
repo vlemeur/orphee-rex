@@ -119,6 +119,11 @@ SYNTHETIC_LETTER_LINES = [
     "surveillance des activites",
     "No dossier : Inspection no INSSN-CAE-2025-0257",
     "Division de Caen",
+    "Monsieur le directeur du Centre Nucléaire de Production d'Electricité de "
+    "Dampierre-en-Burly",
+    "BP 18",
+    "18240 OUZOUER-SUR-LOIRE",
+    "dans le cadre de l'arret pour simple rechargement du reacteur 3.",
     "Par lettre citee en reference, vous m'avez adresse vos observations.",
 ]
 

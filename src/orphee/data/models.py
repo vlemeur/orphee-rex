@@ -93,8 +93,9 @@ class InspectionLetter(AsnrDocument):
     division: str | None = None  # ASNR division code, e.g. CAE
     inspection_date: date | None = None
     theme: str | None = None  # inspection theme, e.g. "surveillance des activités"
-    site: str | None = None
+    site: str | None = None  # best-effort, from the recipient address block
     site_detail: str | None = None
+    reactor: str | None = None  # e.g. "réacteur 3", from the letter opening
     pdf_pages: int
     body: str  # full text extracted from the PDF
 

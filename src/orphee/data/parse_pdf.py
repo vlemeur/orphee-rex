@@ -47,14 +47,34 @@ LETTER_DATE_RE = re.compile(
     r"\s+([a-zàâäéèêëîïôöùûüç]+)\s+(\d{4})",
     re.I,
 )
-# Theme on flattened text: "sur le thème de la surveillance des activités · N° dossier"
-# or "sur le thème « Maîtrise des réactions nucléaires en chaine » N° dossier".
+# Theme on flattened text, terminated by "·" or "N° dossier" — NEVER by `$`:
+# on the flattened whole document `$` is the very end, and the non-greedy
+# capture then swallowed the entire letter body (titles up to 222k chars).
 # "th[eè]me" tolerates accent-less extraction (some PDFs lose diacritics).
 THEME_RE = re.compile(
     r"sur le th[eè]me\s+(?:de\s+)?[«“\"]?\s*(.+?)\s*[»”\"]?\s*"
-    r"(?:·|[Nn][o°]\s*dossier|$)",
+    r"(?:·|[Nn][o°]\s*dossier)",
     re.I,
 )
+# Fallback: end of the opening LINE in the raw multi-line text (re.M).
+THEME_LINE_RE = re.compile(
+    r"sur le th[eè]me\s+(?:de\s+)?[«“\"]?\s*(.+?)\s*[»”\"]?\s*$", re.I | re.M
+)
+MAX_THEME_CHARS = 200
+
+# Recipient address block, e.g. "Centre Nucléaire de Production d'Electricité
+# de Dampierre-en-Burly BP 18 18240 OUZOUER-SUR-LOIRE" (pypdf hyphen-wraps site
+# names across lines; search runs on the flattened text, hyphen-space fixed).
+SITE_CNPE_RE = re.compile(
+    r"Production\s+d.\s*[eÉ]lectricit[eé]\s+de\s+(.+?)(?:\s+BP\b|\s+\d{5}\b)", re.I
+)
+SITE_GENERIC_RE = re.compile(
+    r"directeur(?:rice|e)?\s+(?:du|de la|de l')(?:\s*site)?\s+(.+?)"
+    r"(?:\s+BP\b|\s+\d{5}\b)",
+    re.I,
+)
+# Subject reactor in the opening, e.g. "du réacteur 3" / "du réacteur n°1".
+REACTOR_RE = re.compile(r"r[eé]acteurs?\s+(?:n[o°]\s*)?(\d)\b", re.I)
 
 
 class PdfParseError(ParseError):
@@ -81,6 +101,32 @@ def parse_letter_date(flat_text: str) -> date | None:
     return None
 
 
+def parse_theme(raw_text: str, flat_text: str) -> str | None:
+    """Inspection theme, short: terminator match on flat text, else end of line."""
+    match = THEME_RE.search(flat_text) or THEME_LINE_RE.search(raw_text)
+    if not match:
+        return None
+    return clean_inline(match.group(1))[:MAX_THEME_CHARS]
+
+
+def parse_site(flat_text: str) -> str | None:
+    """Site from the recipient address block (best-effort, None if absent)."""
+    match = SITE_CNPE_RE.search(flat_text)
+    if match:
+        name = clean_inline(re.sub(r"-\s+", "-", match.group(1))).strip(" .,;:")
+        return f"Centrale nucléaire de {name}" if name else None
+    match = SITE_GENERIC_RE.search(flat_text)
+    if match:
+        return clean_inline(re.sub(r"-\s+", "-", match.group(1))).strip(" .,;:") or None
+    return None
+
+
+def parse_reactor(flat_text: str) -> str | None:
+    """Subject reactor from the letter opening, e.g. 'réacteur 3'."""
+    match = REACTOR_RE.search(flat_text)
+    return f"réacteur {match.group(1)}" if match else None
+
+
 def parse_inspection_letter(pdf_bytes: bytes, url: str) -> InspectionLetter:
     """Parse one lettre de suite d'inspection PDF. Raises PdfParseError if unusable."""
     try:
@@ -105,8 +151,9 @@ def parse_inspection_letter(pdf_bytes: bytes, url: str) -> InspectionLetter:
     if published is None:
         raise PdfParseError(f"no inspection or letter date: {url}")
 
-    theme_match = THEME_RE.search(flat)
-    theme = clean_inline(theme_match.group(1)) if theme_match else None
+    theme = parse_theme(text, flat)
+    site = parse_site(flat)
+    reactor = parse_reactor(flat)
 
     filename = url.rstrip("/").rsplit("/", 1)[-1]
     doc_id = filename.removesuffix(".pdf")
@@ -122,8 +169,9 @@ def parse_inspection_letter(pdf_bytes: bytes, url: str) -> InspectionLetter:
         division=division,
         inspection_date=inspection_date,
         theme=theme,
-        site=None,  # the recipient address is not reliably parseable; see listing
+        site=site,
         site_detail=None,
+        reactor=reactor,
         pdf_pages=len(pages),
         body=clean_body(text),
     )
