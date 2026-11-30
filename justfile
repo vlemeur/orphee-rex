@@ -67,3 +67,49 @@ chunk *args:
 # e.g. just embed --limit 200
 embed *args:
     uv run --locked python scripts/embed.py {{args}}
+
+# Build/refresh the embedded Qdrant store from chunks + embeddings (local
+# mode: no server, offline). The numpy backend needs no build step — it reads
+# chunks.jsonl + .npy directly.
+# e.g. just store-build --limit 5000   ·   just store-build
+store-build *args:
+    uv run --locked python scripts/build_store.py {{args}}
+
+# Semantic retrieval: embed the query (cached mistral-embed) and top-k search.
+# The query is a DEDICATED first parameter: just re-joins {{args}} with plain
+# spaces, so a multi-word query must go through {{quote(query)}} to survive
+# shell word-splitting. Flags (no spaces in their values) stay in {{args}}.
+# e.g. just retrieve "incident sur le système EDE en 2021" --k 5
+#      just retrieve "..." --backend qdrant --max-freshness 2024-12-31 \
+#          --source asnr-incident-notice --json
+retrieve query *args:
+    uv run --locked python scripts/retrieve.py {{quote(query)}} {{args}}
+
+# One-shot Qdrant dashboard: start a pinned Qdrant server container (dedicated
+# storage volume data/store/qdrant-server, image version matched to the
+# qdrant-client in uv.lock), wait for /readyz, build the store INTO the server,
+# then open the Web UI. Re-runnable: upserts are idempotent (uuid5 point ids),
+# so `just ui` again just refreshes points; new chunks get added.
+# e.g. just ui              ·   just ui --limit 2000   (smoke, faster)
+ui *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    container=orphee-qdrant
+    image=qdrant/qdrant:v1.20.0
+    storage="$(pwd)/data/store/qdrant-server"
+    if ! docker inspect "$container" >/dev/null 2>&1; then
+        mkdir -p "$storage"
+        docker run -d --name "$container" -p 6333:6333 -p 6334:6334 \
+            -v "$storage:/qdrant/storage" "$image"
+    fi
+    for _ in $(seq 1 30); do
+        curl -sf http://localhost:6333/readyz >/dev/null && break
+        sleep 1
+    done
+    uv run --locked python scripts/build_store.py --url http://localhost:6333 {{args}}
+    open http://localhost:6333/dashboard
+
+# Stop and remove the dashboard container (the storage volume stays on disk,
+# so `just ui` again is instant)
+ui-down:
+    docker rm -f orphee-qdrant || true
