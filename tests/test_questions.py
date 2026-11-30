@@ -10,6 +10,7 @@ from orphee.evaluate import (
     build_messages,
     build_topic_messages,
     cluster_docs_by_keyword,
+    eligible_documents,
     extract_question,
     has_anchor,
     has_topic_anchor,
@@ -168,3 +169,50 @@ class TestTopicClustering:
         assert "pompe" in user
         assert "Pompe primaire" in user and "Pompe secondaire" in user
         assert "2 documents" in user
+
+
+class TestEligibleDocuments:
+    def _doc(
+        self,
+        published: date,
+        updated: date | None = None,
+        body: str = "x" * 500,
+    ) -> OutageNotice:
+        return OutageNotice(
+            id=f"doc-{published.isoformat()}-{updated}",
+            source="asnr-reactor-outage-notice",
+            url="https://example.test/d",
+            title="Titre",
+            published=published,
+            updated=updated,
+            site=None,
+            site_detail=None,
+            chapo=None,
+            ines_level=None,
+            body=body,
+            reactor=None,
+            outage_kind=None,
+        )
+
+    def test_cutoff_only(self) -> None:
+        docs = [
+            self._doc(date(2024, 6, 1)),  # eligible
+            self._doc(date(2025, 3, 1)),  # after cutoff
+            # max_freshness = updated -> after cutoff even if published before
+            self._doc(date(2024, 12, 31), updated=date(2025, 2, 1)),
+            self._doc(date(2024, 1, 1), body="short"),  # too short
+        ]
+        out = eligible_documents(docs, cutoff=date(2024, 12, 31))
+        assert [d.published for d in out] == [date(2024, 6, 1)]
+
+    def test_holdout_window(self) -> None:
+        docs = [
+            self._doc(date(2024, 6, 1)),  # dev period, excluded from holdout
+            self._doc(date(2023, 1, 1)),  # before min_freshness
+            self._doc(date(2025, 1, 15)),  # holdout
+            self._doc(date(2025, 2, 1), body="short"),  # too short
+        ]
+        out = eligible_documents(
+            docs, cutoff=date(2026, 12, 31), min_freshness=date(2025, 1, 1)
+        )
+        assert [d.published for d in out] == [date(2025, 1, 15)]

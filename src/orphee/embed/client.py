@@ -31,25 +31,33 @@ MISTRAL_EMBED_MODEL = "mistral-embed"  # 1024-d, 8192-token input window
 MISTRAL_EMBED_DIM = 1024
 DEFAULT_CHAT_MODEL = "mistral-small-latest"
 DEFAULT_TIMEOUT_S = 120.0
-# 429 backoff: base seconds, doubled per retry, capped; Retry-After wins if sent.
+# Backoff on transient statuses (429 rate limit + 5xx server errors): base
+# seconds, doubled per retry, capped; Retry-After wins if sent.
 # Tests monkeypatch this to 0.
 RATE_LIMIT_BACKOFF_S = 2.0
 RATE_LIMIT_MAX_RETRIES = 8
+RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
 
 
 def post_json_with_retry(
     session: SessionLike, url: str, payload: dict[str, Any], timeout_s: float
 ) -> Any:
-    """POST JSON with exponential backoff on 429 (rate limit). Other >=400 raise."""
+    """POST JSON with exponential backoff on transient statuses (429/5xx).
+
+    Other >=400 raise immediately. Failed attempts are NOT cached by the
+    callers, so a crashed run only re-pays the calls that never succeeded."""
     delay = RATE_LIMIT_BACKOFF_S
+    status = 0
     for attempt in range(RATE_LIMIT_MAX_RETRIES + 1):
         resp = session.post(url, json=payload, timeout=timeout_s)
-        if resp.status_code == 429 and attempt < RATE_LIMIT_MAX_RETRIES:
+        status = resp.status_code
+        if status in RETRYABLE_STATUS and attempt < RATE_LIMIT_MAX_RETRIES:
             headers = getattr(resp, "headers", None) or {}
             retry_after = headers.get("Retry-After")
             sleep_s = float(retry_after) if retry_after else delay
             logger.info(
-                "429 rate limited, retrying in %.1fs (%d/%d)",
+                "%d transient, retrying in %.1fs (%d/%d)",
+                status,
                 sleep_s,
                 attempt + 1,
                 RATE_LIMIT_MAX_RETRIES,
@@ -57,10 +65,10 @@ def post_json_with_retry(
             time.sleep(min(sleep_s, 60.0))
             delay = min(delay * 2, 60.0)
             continue
-        if resp.status_code >= 400:
-            raise RuntimeError(f"Mistral API {resp.status_code}: {resp.text[:300]}")
+        if status >= 400:
+            raise RuntimeError(f"Mistral API {status}: {resp.text[:300]}")
         return resp
-    raise RuntimeError("Mistral API 429: rate limited, retries exhausted")
+    raise RuntimeError(f"Mistral API {status}: transient, retries exhausted")
 
 
 class Embedder(Protocol):

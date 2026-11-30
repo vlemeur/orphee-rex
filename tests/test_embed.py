@@ -104,13 +104,14 @@ def test_mistral_embedder_requires_key(tmp_path, monkeypatch) -> None:
         MistralEmbedder(cache_dir=tmp_path, session=FakeSession())
 
 
-def test_mistral_embedder_api_error(tmp_path) -> None:
+def test_mistral_embedder_client_error_raises_immediately(tmp_path) -> None:
+    # 4xx is not transient: no retry, raise at once.
     class ErrSession(FakeSession):
         def post(self, url: str, json: dict, timeout: float) -> FakeResponse:
-            return FakeResponse({"error": "boom"}, status_code=500)
+            return FakeResponse({"error": "boom"}, status_code=400)
 
     emb = MistralEmbedder(api_key="t", cache_dir=tmp_path / "api", session=ErrSession())
-    with pytest.raises(RuntimeError, match="500"):
+    with pytest.raises(RuntimeError, match="400"):
         emb.embed(["x"])
 
 
@@ -150,6 +151,45 @@ def test_429_exhausted_raises(tmp_path, monkeypatch) -> None:
 
     emb = MistralEmbedder(api_key="t", cache_dir=tmp_path / "api", session=Always429())
     with pytest.raises(RuntimeError, match="429"):
+        emb.embed(["x"])
+
+
+def test_503_retried_with_backoff(tmp_path, monkeypatch) -> None:
+    import orphee.embed.client as client_mod
+
+    monkeypatch.setattr(client_mod, "RATE_LIMIT_BACKOFF_S", 0.0)
+
+    class Flaky503(FakeSession):
+        def __init__(self) -> None:
+            super().__init__()
+            self.n = 0
+
+        def post(self, url: str, json: dict, timeout: float) -> FakeResponse:
+            if url.endswith("/embeddings"):
+                self.n += 1
+                if self.n <= 2:
+                    return FakeResponse({"error": "Service unavailable."}, 503)
+            return super().post(url, json, timeout)
+
+    session = Flaky503()
+    emb = MistralEmbedder(api_key="t", cache_dir=tmp_path / "api", session=session)
+    m = emb.embed(["texte test"])
+    assert m.shape == (1, MISTRAL_EMBED_DIM)
+    assert session.n == 3  # 2 x 503 + 1 success
+
+
+def test_503_exhausted_raises(tmp_path, monkeypatch) -> None:
+    import orphee.embed.client as client_mod
+
+    monkeypatch.setattr(client_mod, "RATE_LIMIT_BACKOFF_S", 0.0)
+    monkeypatch.setattr(client_mod, "RATE_LIMIT_MAX_RETRIES", 2)
+
+    class Always503(FakeSession):
+        def post(self, url: str, json: dict, timeout: float) -> FakeResponse:
+            return FakeResponse({"error": "Service unavailable."}, 503)
+
+    emb = MistralEmbedder(api_key="t", cache_dir=tmp_path / "api", session=Always503())
+    with pytest.raises(RuntimeError, match="503"):
         emb.embed(["x"])
 
 

@@ -21,6 +21,30 @@ vendored from simple-icons (CC0-1.0) in `docs/logos/` and inlined into the SVG, 
 it renders identically in a browser, on GitHub, or exported to PNG.
 `data/` and `results/` are gitignored and reproducible via the `just` recipes.
 
+## Results
+
+Reports in `results/eval/`, reproduced with `just eval-retrieval` / `just eval-chat`
+(all API calls disk-cached). Dev set = questions on docs with `max_freshness <=
+2024-12-31`; holdout = questions on 2025–2026 docs only, sealed and scored once.
+
+| Eval | Config | n | recall@k | MRR |
+|---|---|---|---|---|
+| Retrieval dev | vector only, k=30 | 53 | 0.767 | 0.665 |
+| Retrieval dev | hybrid RRF, k=30 | 208 | 0.911 | 0.720 |
+| Retrieval dev | hybrid + LLM rerank, k=30 | 208 | **0.921** | **0.811** |
+| Retrieval holdout | hybrid + rerank, k=30 | 74 | 0.898 | 0.857 |
+| Chat dev | k=8, mistral-medium-latest | 50 + 8 neg | 0.920 | 0.835 |
+| Chat holdout | k=8, mistral-medium-latest | 74 + 8 neg | 0.844 | 0.856 |
+
+Rerank vs hybrid on the dev set: MRR +0.091, 95% CI [+0.041, +0.141] (significant,
+`just eval-compare`); recall diff not significant. Chat: gold doc present among the
+`[n]` citations 0.66 (medium) vs 0.52 (small) on dev, +0.14, 95% CI [+0.06, +0.24];
+answered 0.84 dev / 0.89 holdout; abstention on the 8 off-corpus negatives: 8/8 on
+both sets.
+
+Limitations: `gold_cited` is a citation proxy — there is no answer-level faithfulness
+judge yet; single domain (public ASNR data, French); holdout n=74.
+
 ## Design choices
 
 - **One embed path**: mistral-embed via La Plateforme only; every chunk is embedded as
@@ -61,10 +85,17 @@ just chunk && just embed # chunks -> embeddings (mistral-embed API, cached;
                          # each chunk embedded with its citation-metadata header)
 just store-build --limit 5000  # upsert chunks into the local Qdrant store (offline)
 just retrieve "question" --k 8 # semantic search (numpy backend; --backend qdrant)
+just chat "Quels incidents INES de niveau 2 en 2023 ?" --k 8  # cited RAG answer
+                                                         # (hybrid+rerank -> chat, cached;
+                                                         #  abstains if best cosine < 0.75;
+                                                         #  chat model: mistral-medium-latest,
+                                                         #  override with --chat-model)
 just ui              # Qdrant server (docker, pinned) + store build + Web UI :6333/dashboard
 just ui-down         # stop the dashboard container (storage volume kept)
 just make-questions --n 40 --topics 20 --cutoff 2024-12-31  # eval questions (API, cached)
 just eval-retrieval --k 20 --cutoff 2024-12-31 --hybrid  # recall@k/MRR -> results/eval/retrieval.json
+just eval-chat --k 8 --cutoff 2024-12-31 --limit 50       # chat citations + abstention -> results/eval/chat.json
+just eval-compare results/eval/hybrid.json results/eval/rerank.json  # paired diff + bootstrap 95% CI
 ```
 
 Scrapable sources (`--source`): `incident_notices` (INB, done — transport

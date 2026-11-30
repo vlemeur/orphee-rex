@@ -60,7 +60,13 @@ def test_rerank_cached(tmp_path) -> None:
     assert len(session.calls) == 1  # second call served from disk cache
 
 
-def test_rerank_api_error(tmp_path) -> None:
+def test_rerank_api_error(tmp_path, monkeypatch) -> None:
+    import orphee.embed.client as client_mod
+
+    # 5xx is transient -> retried; patch the backoff so the test stays fast.
+    monkeypatch.setattr(client_mod, "RATE_LIMIT_BACKOFF_S", 0.0)
+    monkeypatch.setattr(client_mod, "RATE_LIMIT_MAX_RETRIES", 2)
+
     class ErrSession(FakeSession):
         def post(self, url: str, json: dict, timeout: float) -> FakeResponse:
             return FakeResponse({"error": "boom"}, status_code=500)

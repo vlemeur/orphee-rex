@@ -69,9 +69,9 @@
 <text x="774" y="448" font-size="11" font-family="SF Mono, Consolas, Menlo, monospace" fill="#607d8b">retrieve: RRF (reciprocal rank</text>
 <text x="774" y="464" font-size="11" font-family="SF Mono, Consolas, Menlo, monospace" fill="#607d8b">fusion), vec top-1000 + lexical</text>
 <text x="774" y="480" font-size="11" font-family="SF Mono, Consolas, Menlo, monospace" fill="#607d8b">anchors x3 / title x2 / body x2</text>
-<text x="774" y="496" font-size="11" font-family="SF Mono, Consolas, Menlo, monospace" fill="#607d8b">eval: recall@k, MRR, cutoff</text>
+<text x="774" y="496" font-size="11" font-family="SF Mono, Consolas, Menlo, monospace" fill="#607d8b">eval: retrieval + chat (citations)</text>
 <text x="774" y="512" font-size="11" font-family="SF Mono, Consolas, Menlo, monospace" fill="#607d8b">rerank top-100: LLM listwise (opt.)</text>
-<text x="774" y="528" font-size="11" font-family="SF Mono, Consolas, Menlo, monospace" fill="#607d8b">make-questions / chat (brique B)</text>
+<text x="774" y="528" font-size="11" font-family="SF Mono, Consolas, Menlo, monospace" fill="#607d8b">chat: cited answers [n] (mistral-small)</text>
 <text x="774" y="544" font-size="11" font-family="SF Mono, Consolas, Menlo, monospace" fill="#607d8b">scripts/retrieve.py, eval_retrieval.py</text>
 <rect x="1120" y="400" width="320" height="150" rx="12" fill="#efebe9" stroke="#a1887f" stroke-width="1.4" filter="url(#sh)"/>
 <text x="1134" y="426" font-size="15" font-weight="700" fill="#263238">Mistral API + caches</text>

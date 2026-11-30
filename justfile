@@ -91,6 +91,12 @@ store-build *args:
 retrieve query *args:
     uv run --locked python scripts/retrieve.py {{quote(query)}} {{args}}
 
+# Cited RAG chat: hybrid retrieve (+rerank) top-k -> mistral-small-latest (cached)
+# -> answer with [n] citations; abstains if best cosine < --min-cosine
+# e.g. just chat "Quels incidents INES de niveau 2 en 2023 ?" --k 8
+chat query *args:
+    uv run --locked python scripts/chat.py {{quote(query)}} {{args}}
+
 # One-shot Qdrant dashboard: start a pinned Qdrant server container (dedicated
 # storage volume data/store/qdrant-server, image version matched to the
 # qdrant-client in uv.lock), wait for /readyz, build the store INTO the server,
@@ -138,3 +144,9 @@ eval-retrieval *args:
 # e.g. just eval-compare results/eval/baseline.json results/eval/rerank.json
 eval-compare a b:
     uv run --locked python scripts/compare_reports.py {{a}} {{b}}
+
+# Chat eval: cited RAG pipeline over the questions (API cached) -> citations +
+# abstention scores. Report -> results/eval/chat.json
+# e.g. just eval-chat --k 8 --cutoff 2024-12-31 --limit 50
+eval-chat *args:
+    uv run --locked python scripts/eval_chat.py {{args}}
