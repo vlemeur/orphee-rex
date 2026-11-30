@@ -84,3 +84,32 @@ store-build *args:
 #          --source asnr-incident-notice --json
 retrieve query *args:
     uv run --locked python scripts/retrieve.py {{quote(query)}} {{args}}
+
+# One-shot Qdrant dashboard: start a pinned Qdrant server container (dedicated
+# storage volume data/store/qdrant-server, image version matched to the
+# qdrant-client in uv.lock), wait for /readyz, build the store INTO the server,
+# then open the Web UI. Re-runnable: upserts are idempotent (uuid5 point ids),
+# so `just ui` again just refreshes points; new chunks get added.
+# e.g. just ui              ·   just ui --limit 2000   (smoke, faster)
+ui *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    container=orphee-qdrant
+    image=qdrant/qdrant:v1.20.0
+    storage="$(pwd)/data/store/qdrant-server"
+    if ! docker inspect "$container" >/dev/null 2>&1; then
+        mkdir -p "$storage"
+        docker run -d --name "$container" -p 6333:6333 -p 6334:6334 \
+            -v "$storage:/qdrant/storage" "$image"
+    fi
+    for _ in $(seq 1 30); do
+        curl -sf http://localhost:6333/readyz >/dev/null && break
+        sleep 1
+    done
+    uv run --locked python scripts/build_store.py --url http://localhost:6333 {{args}}
+    open http://localhost:6333/dashboard
+
+# Stop and remove the dashboard container (the storage volume stays on disk,
+# so `just ui` again is instant)
+ui-down:
+    docker rm -f orphee-qdrant || true

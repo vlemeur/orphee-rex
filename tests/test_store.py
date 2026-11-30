@@ -156,6 +156,14 @@ class TestQdrantStore:
         qdrant_store.upsert(CHUNKS, VECTORS)  # same uuid5 ids -> overwrite
         assert qdrant_store.count() == 3
 
+    def test_upsert_byte_capped_batching(self, qdrant_store: QdrantStore) -> None:
+        # A tiny byte cap must split the upsert into several requests without
+        # losing points (server mode rejects requests > 32 MiB).
+        n = qdrant_store.upsert(CHUNKS, VECTORS, batch_size=256, max_batch_bytes=1)
+        assert n == 3
+        assert qdrant_store.count() == 3
+        assert qdrant_store.search(QUERY, k=1)[0].chunk.chunk_id == "a#0"
+
     def test_payload_roundtrip_keeps_citation_metadata(
         self, qdrant_store: QdrantStore
     ) -> None:

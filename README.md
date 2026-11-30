@@ -23,6 +23,8 @@ just ingest              # raw cache -> parsed JSONL (offline), all sources
 just chunk && just embed # chunks -> embeddings (mistral-embed API, cached)
 just store-build --limit 5000  # upsert chunks into the local Qdrant store (offline)
 just retrieve "question" --k 8 # semantic search (numpy backend; --backend qdrant)
+just ui              # Qdrant server (docker, pinned) + store build + Web UI :6333/dashboard
+just ui-down         # stop the dashboard container (storage volume kept)
 ```
 
 Scrapable sources (`--source`): `incident_notices` (INB, done — transport

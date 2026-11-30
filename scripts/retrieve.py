@@ -29,7 +29,9 @@ from orphee.store.qdrant_store import DEFAULT_COLLECTION, DEFAULT_STORE_DIR, Qdr
 def _build_store(args: argparse.Namespace, dim: int) -> VectorStore:
     if args.backend == "numpy":
         return NumpyStore.from_files(args.chunks, args.embeddings, args.embeddings_meta)
-    return QdrantStore(args.store_dir, collection=args.collection, dim=dim)
+    return QdrantStore(
+        args.store_dir, collection=args.collection, dim=dim, url=args.url
+    )
 
 
 def main() -> None:
@@ -56,11 +58,19 @@ def main() -> None:
         "--embeddings-meta", default="data/processed/embeddings-mistral.meta.json"
     )
     parser.add_argument("--store-dir", default=DEFAULT_STORE_DIR)
+    parser.add_argument(
+        "--url",
+        default=None,
+        help="query a running Qdrant server (e.g. http://localhost:6333, "
+        "the `just ui` container) instead of the local embedded store",
+    )
     parser.add_argument("--collection", default=DEFAULT_COLLECTION)
     parser.add_argument("--json", action="store_true", help="print results as JSONL")
     args = parser.parse_args()
     load_env()  # .env at project root, if present
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
+    # qdrant-client logs one line per HTTP request — keep the output readable
+    logging.getLogger("httpx").setLevel(logging.WARNING)
 
     embedder = make_embedder()
     store = _build_store(args, dim=embedder.dim)
