@@ -196,3 +196,28 @@ def load_chunks(path: Path | str) -> list[Chunk]:
         for line in Path(path).read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
+
+
+# Inspection-letter titles can be huge (the theme capture is greedy: mean
+# ~12k chars, max ~222k) — truncate the header title so the prefix stays a
+# small, useful signal. The INSSN reference sits at the start and survives.
+MAX_PREFIX_TITLE_CHARS = 300
+
+
+def chunk_embed_text(chunk: Chunk) -> str:
+    """The one and only text sent to the embedder for a chunk.
+
+    The citation metadata is prepended as a one-line header so EVERY chunk
+    vector carries its document identity (title/source/date/url) — this is
+    what makes inspection letters (93% of the corpus, whose mid-document
+    chunks are generic prose) retrievable beyond their first chunk.
+    chunks.jsonl on disk keeps the raw text; the prefix exists only here.
+    """
+    title = chunk.title
+    if len(title) > MAX_PREFIX_TITLE_CHARS:
+        title = title[: MAX_PREFIX_TITLE_CHARS - 1] + "…"
+    header = (
+        f"[Document: {title} | source: {chunk.source} | "
+        f"publié le {chunk.published} | {chunk.url}]"
+    )
+    return f"{header}\n{chunk.text}"

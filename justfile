@@ -62,9 +62,11 @@ ingest *args:
 chunk *args:
     uv run --locked python scripts/chunk.py {{args}}
 
-# Embed chunks with mistral-embed (La Plateforme API). Every API batch is
-# cached on disk by payload hash, so re-runs only call the API for new chunks.
-# e.g. just embed --limit 200
+# Embed chunks with mistral-embed (La Plateforme API). Each chunk is embedded
+# via chunk_embed_text (citation-metadata header prepended — the one embed
+# text). Every API batch is cached by payload hash, so re-runs only call the
+# API for new chunks.
+# e.g. just embed --limit 200   ·   just embed   (full corpus, paid once)
 embed *args:
     uv run --locked python scripts/embed.py {{args}}
 

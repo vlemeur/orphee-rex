@@ -169,8 +169,11 @@ def cluster_docs_by_keyword(
 
 
 def has_topic_anchor(question: str, keyword: str) -> bool:
-    """True if the thematic question explicitly mentions the topic keyword."""
-    return fold(keyword) in _tokens(question)
+    """True if the question mentions the topic keyword, stem-tolerant
+    ("pompes" matches keyword "pompe"): a token matches if either is a
+    prefix of the other."""
+    kw = fold(keyword)
+    return any(t.startswith(kw) or kw.startswith(t) for t in _tokens(question))
 
 
 def build_topic_messages(

@@ -6,6 +6,7 @@ from pathlib import Path
 from orphee.data.chunk import (
     chunk_corpus,
     chunk_document,
+    chunk_embed_text,
     chunk_text,
     clean_for_chunking,
     load_chunks,
@@ -124,3 +125,29 @@ def test_chunk_corpus_roundtrip(tmp_path: Path, synthetic_notice_html: str) -> N
     assert chunks[0].doc_id == "evenement-test"
     assert chunks[0].max_freshness == date(2021, 9, 3)
     assert all("Lightbox" not in c.text for c in chunks)
+
+
+def test_chunk_embed_text_always_prefixes_meta() -> None:
+    chunks = chunk_document(_notice("corps utile."))
+    c = chunks[0]
+    embed_text = chunk_embed_text(c)
+    assert embed_text.endswith("\ncorps utile.")
+    header = embed_text.splitlines()[0]
+    assert c.title in header
+    assert c.source in header
+    assert str(c.published) in header
+    assert c.url in header
+    # disk text is untouched: only the embedded text carries the header
+    assert c.text == "corps utile."
+
+
+def test_chunk_embed_text_truncates_huge_letter_titles() -> None:
+    # inspection-letter titles can be ~200k chars (greedy theme capture):
+    # the header must stay small, keeping the INSSN reference at the start
+    doc = _notice("corps utile.")
+    letter_title = "Lettre de suite d'inspection INSSN-LYO-2014-0365 — " + "x" * 5000
+    chunks = chunk_document(doc.model_copy(update={"title": letter_title}))
+    c = chunks[0]
+    header = chunk_embed_text(c).splitlines()[0]
+    assert len(header) < 600
+    assert "INSSN-LYO-2014-0365" in header

@@ -20,7 +20,8 @@ just all                 # lint + type-check + tests + prek — the single gate
 just scrape --limit 50   # smoke: all sources, 50 docs each, into the raw cache (network)
 just scrape --source inspection_letters_inb --max-pages 3 --limit 30  # one source only
 just ingest              # raw cache -> parsed JSONL (offline), all sources
-just chunk && just embed # chunks -> embeddings (mistral-embed API, cached)
+just chunk && just embed # chunks -> embeddings (mistral-embed API, cached;
+                         # each chunk embedded with its citation-metadata header)
 just store-build --limit 5000  # upsert chunks into the local Qdrant store (offline)
 just retrieve "question" --k 8 # semantic search (numpy backend; --backend qdrant)
 just ui              # Qdrant server (docker, pinned) + store build + Web UI :6333/dashboard

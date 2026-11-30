@@ -112,21 +112,23 @@ class TestHybridSearch:
         out = hybrid.search("le la les", np.zeros(4, dtype=np.float32), k=2)
         assert [h.chunk.chunk_id for h in out] == ["c0#0", "c1#0"]
 
-    def test_lexical_match_boosts_fused_score(self) -> None:
-        # 200 candidates: one has a full title match, the rest no lexical overlap.
-        chunks = [
+    def test_lexical_promotes_gold_across_k_boundary(self) -> None:
+        # RRF's real effect: a gold at vector rank 21 (just outside k=20) with
+        # a full lexical title match is pulled INTO the top-20 by the fusion.
+        decoys = [
             make_chunk(f"d{i}#0", f"document {i}", f"texte {i}") for i in range(199)
         ]
-        chunks.append(make_chunk("gold#0", "Pompe primaire réacteur 1", "texte"))
-        hits = [ScoredChunk(c, 0.9) for c in chunks]  # all equal vector score
+        gold = make_chunk("gold#0", "Pompe primaire réacteur 1", "texte")
+        hits = [ScoredChunk(c, 0.95 - 0.001 * i) for i, c in enumerate(decoys)]
+        hits.append(ScoredChunk(gold, 0.9305))  # 20 decoys above -> vector rank 21
+        hits.sort(key=lambda h: -h.score)
         store = FakeStore(hits)
         hybrid = HybridSearcher(store, candidates=200, rrf_k=60)
         vec = np.array([1.0, 0, 0, 0], dtype=np.float32)
-        out = hybrid.search("pompe primaire", vec, k=5)
-        # the gold chunk's fused score must exceed a non-matching chunk's
-        gold = next(h for h in out if h.chunk.chunk_id == "gold#0")
-        others = [h for h in out if h.chunk.chunk_id != "gold#0"]
-        assert all(gold.score > h.score for h in others)
+        pure = store.search(vec, k=20)
+        assert "gold#0" not in {h.chunk.chunk_id for h in pure}
+        fused = hybrid.search("pompe primaire", vec, k=20)
+        assert "gold#0" in {h.chunk.chunk_id for h in fused}
 
     def test_on_numpy_store(self) -> None:
         chunks = [
