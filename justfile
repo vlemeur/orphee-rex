@@ -91,6 +91,12 @@ store-build *args:
 retrieve query *args:
     uv run --locked python scripts/retrieve.py {{quote(query)}} {{args}}
 
+# Cited RAG chat: hybrid retrieve (+rerank) top-k -> mistral-small-latest (cached)
+# -> answer with [n] citations; abstains if best cosine < --min-cosine
+# e.g. just chat "Quels incidents INES de niveau 2 en 2023 ?" --k 8
+chat query *args:
+    uv run --locked python scripts/chat.py {{quote(query)}} {{args}}
+
 # One-shot Qdrant dashboard: start a pinned Qdrant server container (dedicated
 # storage volume data/store/qdrant-server, image version matched to the
 # qdrant-client in uv.lock), wait for /readyz, build the store INTO the server,

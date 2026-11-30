@@ -128,7 +128,7 @@ NODES = [
             "anchors x3 / title x2 / body x2",
             "eval: recall@k, MRR, cutoff",
             "rerank top-100: LLM listwise (opt.)",
-            "make-questions / chat (brique B)",
+            "chat: cited answers [n] (mistral-small)",
             "scripts/retrieve.py, eval_retrieval.py",
         ],
         ["python"],
