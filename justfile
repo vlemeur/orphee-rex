@@ -76,8 +76,11 @@ store-build *args:
     uv run --locked python scripts/build_store.py {{args}}
 
 # Semantic retrieval: embed the query (cached mistral-embed) and top-k search.
+# The query is a DEDICATED first parameter: just re-joins {{args}} with plain
+# spaces, so a multi-word query must go through {{quote(query)}} to survive
+# shell word-splitting. Flags (no spaces in their values) stay in {{args}}.
 # e.g. just retrieve "incident sur le système EDE en 2021" --k 5
 #      just retrieve "..." --backend qdrant --max-freshness 2024-12-31 \
 #          --source asnr-incident-notice --json
-retrieve *args:
-    uv run --locked python scripts/retrieve.py {{args}}
+retrieve query *args:
+    uv run --locked python scripts/retrieve.py {{quote(query)}} {{args}}
