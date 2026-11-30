@@ -21,17 +21,8 @@ from datetime import date
 
 from orphee.embed import make_embedder
 from orphee.env import load_env
-from orphee.store.base import VectorStore
-from orphee.store.numpy_store import NumpyStore
-from orphee.store.qdrant_store import DEFAULT_COLLECTION, DEFAULT_STORE_DIR, QdrantStore
-
-
-def _build_store(args: argparse.Namespace, dim: int) -> VectorStore:
-    if args.backend == "numpy":
-        return NumpyStore.from_files(args.chunks, args.embeddings, args.embeddings_meta)
-    return QdrantStore(
-        args.store_dir, collection=args.collection, dim=dim, url=args.url
-    )
+from orphee.store import HybridSearcher, open_store
+from orphee.store.qdrant_store import DEFAULT_COLLECTION, DEFAULT_STORE_DIR
 
 
 def main() -> None:
@@ -40,7 +31,9 @@ def main() -> None:
     parser.add_argument("--backend", choices=["numpy", "qdrant"], default="numpy")
     parser.add_argument("--k", type=int, default=8, help="number of chunks to return")
     parser.add_argument(
+        "--cutoff",
         "--max-freshness",
+        dest="max_freshness",
         type=date.fromisoformat,
         default=None,
         metavar="YYYY-MM-DD",
@@ -65,6 +58,24 @@ def main() -> None:
         "the `just ui` container) instead of the local embedded store",
     )
     parser.add_argument("--collection", default=DEFAULT_COLLECTION)
+    parser.add_argument(
+        "--hybrid",
+        action="store_true",
+        help="re-rank the vector top-N with a lexical score on title+text "
+        "(helps inspection letters, whose signal is in the title)",
+    )
+    parser.add_argument("--candidates", type=int, default=1000)
+    parser.add_argument(
+        "--rrf-k", type=int, default=20, help="RRF fusion constant (hybrid mode)"
+    )
+    parser.add_argument(
+        "--rerank",
+        action="store_true",
+        help="re-score the fused top-pool with a reranker (default backend: llm, "
+        "disk-cached)",
+    )
+    parser.add_argument("--rerank-backend", choices=["llm", "api"], default="llm")
+    parser.add_argument("--rerank-pool", type=int, default=100)
     parser.add_argument("--json", action="store_true", help="print results as JSONL")
     args = parser.parse_args()
     load_env()  # .env at project root, if present
@@ -73,11 +84,40 @@ def main() -> None:
     logging.getLogger("httpx").setLevel(logging.WARNING)
 
     embedder = make_embedder()
-    store = _build_store(args, dim=embedder.dim)
-    query_vec = embedder.embed([args.query])[0]
-    results = store.search(
-        query_vec, args.k, max_freshness=args.max_freshness, sources=args.source
+    store = open_store(
+        args.backend,
+        dim=embedder.dim,
+        chunks_path=args.chunks,
+        embeddings_path=args.embeddings,
+        embeddings_meta_path=args.embeddings_meta,
+        store_dir=args.store_dir,
+        collection=args.collection,
+        url=args.url,
     )
+    query_vec = embedder.embed([args.query])[0]
+    if args.hybrid:
+        from orphee.rerank import make_reranker
+
+        searcher = HybridSearcher(
+            store,
+            candidates=args.candidates,
+            rrf_k=args.rrf_k,
+            reranker=(
+                make_reranker(backend=args.rerank_backend) if args.rerank else None
+            ),
+            rerank_pool=args.rerank_pool,
+        )
+        results = searcher.search(
+            args.query,
+            query_vec,
+            args.k,
+            max_freshness=args.max_freshness,
+            sources=args.source,
+        )
+    else:
+        results = store.search(
+            query_vec, args.k, max_freshness=args.max_freshness, sources=args.source
+        )
 
     if args.json:
         for rank, hit in enumerate(results, start=1):

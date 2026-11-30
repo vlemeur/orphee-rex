@@ -31,7 +31,12 @@ from pathlib import Path
 from pydantic import TypeAdapter
 from tqdm import tqdm
 
-from orphee.data.models import AsnrDocument, AsnrDocumentUnion, Chunk
+from orphee.data.models import (
+    MAX_META_TITLE_CHARS,
+    AsnrDocument,
+    AsnrDocumentUnion,
+    Chunk,
+)
 
 # Rough conversion only used to pick defaults: French text ≈ 4 chars/token.
 APPROX_CHARS_PER_TOKEN = 4
@@ -106,6 +111,22 @@ def chunk_text(text: str, max_chars: int, overlap_chars: int) -> list[str]:
     return chunks
 
 
+# Structured anchor fields copied from the source document into every chunk
+# (absent on sources that don't define them -> None).
+_STRUCTURED_FIELDS = (
+    "site",
+    "site_detail",
+    "chapo",
+    "ines_level",
+    "reactor",
+    "outage_kind",
+    "reference",
+    "division",
+    "inspection_date",
+    "theme",
+)
+
+
 def chunk_document(
     doc: AsnrDocument,
     max_chars: int = DEFAULT_MAX_CHARS,
@@ -115,6 +136,7 @@ def chunk_document(
     body = clean_for_chunking(doc.body, doc.source)
     texts = chunk_text(body, max_chars, overlap_chars)
     n = len(texts)
+    anchors = {f: getattr(doc, f, None) for f in _STRUCTURED_FIELDS}
     return [
         Chunk(
             chunk_id=f"{doc.id}#{i}",
@@ -128,6 +150,7 @@ def chunk_document(
             n_chunks=n,
             text=t,
             n_chars=len(t),
+            **anchors,
         )
         for i, t in enumerate(texts)
     ]
@@ -196,3 +219,39 @@ def load_chunks(path: Path | str) -> list[Chunk]:
         for line in Path(path).read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
+
+
+# Contextual header cap: the one-line citation prefix prepended to every chunk
+# at embed time (Anthropic contextual retrieval). 500 chars ≈ 125 tokens.
+MAX_HEADER_CHARS = 500
+
+
+def chunk_embed_text(chunk: Chunk) -> str:
+    """The one and only text sent to the embedder for a chunk.
+
+    Contextual header (Anthropic contextual retrieval, -49% retrieval failures
+    in their eval): every chunk is embedded with a one-line citation header
+    carrying the document's CLEAN structured anchors, so even the mid-document
+    chunks of the 93% inspection letters keep their identity inside the vector.
+    (An earlier prefix used the raw letter title, which was unbounded body text
+    — near-identical boilerplate across the corpus, recall 0.695 vs 0.726 raw;
+    the title is now clean, see parse_pdf.) chunks.jsonl on disk keeps the raw
+    text; the header exists only here.
+    """
+    parts = [f"Document: {chunk.title[:MAX_META_TITLE_CHARS]}"]
+    for label, value in (
+        ("site", chunk.site),
+        ("réf", chunk.reference),
+        ("division", chunk.division),
+        ("inspection", chunk.inspection_date),
+        ("INES", chunk.ines_level),
+        ("réacteur", chunk.reactor),
+        ("publié le", chunk.published),
+    ):
+        if value is not None:
+            parts.append(f"{label}: {value}")
+    parts.append(chunk.url)
+    header = "[" + " | ".join(parts) + "]"
+    if len(header) > MAX_HEADER_CHARS:
+        header = header[: MAX_HEADER_CHARS - 2] + "…]"
+    return f"{header}\n{chunk.text}"

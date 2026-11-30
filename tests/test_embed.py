@@ -70,6 +70,34 @@ def test_mistral_embedder_batches_and_caches(tmp_path) -> None:
     assert len(session.calls) == 3  # all cached, no new API call
 
 
+def test_mistral_embedder_splits_batch_on_token_cap(tmp_path) -> None:
+    class TokenCapSession(FakeSession):
+        def post(self, url: str, json: dict, timeout: float) -> FakeResponse:
+            if url.endswith("/embeddings") and len(json["input"]) > 2:
+                return FakeResponse(
+                    {
+                        "object": "error",
+                        "message": "Too many tokens overall, split into more batches.",
+                        "code": "3210",
+                    },
+                    status_code=400,
+                )
+            return super().post(url, json, timeout)
+
+    session = TokenCapSession()
+    emb = MistralEmbedder(
+        api_key="t", cache_dir=tmp_path / "api", session=session, batch_size=4
+    )
+    texts = [f"texte {i}" for i in range(6)]
+    m = emb.embed(texts)
+    assert m.shape == (6, MISTRAL_EMBED_DIM)
+    sizes = [len(j["input"]) for u, j in session.calls if u.endswith("/embeddings")]
+    # the rejected 4-batch is not recorded by the fake; halves 2+2 then the 2-batch
+    assert sizes == [2, 2, 2]
+    # row order preserved: the fake encodes len(text) % 7 in every dim
+    assert [m[i][0] for i in range(6)] == [float(len(t) % 7) for t in texts]
+
+
 def test_mistral_embedder_requires_key(tmp_path, monkeypatch) -> None:
     monkeypatch.delenv("MISTRAL_API_KEY", raising=False)
     with pytest.raises(ValueError, match="MISTRAL_API_KEY"):
@@ -83,6 +111,45 @@ def test_mistral_embedder_api_error(tmp_path) -> None:
 
     emb = MistralEmbedder(api_key="t", cache_dir=tmp_path / "api", session=ErrSession())
     with pytest.raises(RuntimeError, match="500"):
+        emb.embed(["x"])
+
+
+def test_429_retried_with_backoff(tmp_path, monkeypatch) -> None:
+    import orphee.embed.client as client_mod
+
+    monkeypatch.setattr(client_mod, "RATE_LIMIT_BACKOFF_S", 0.0)
+
+    class FlakySession(FakeSession):
+        def __init__(self) -> None:
+            super().__init__()
+            self.n = 0
+
+        def post(self, url: str, json: dict, timeout: float) -> FakeResponse:
+            if url.endswith("/embeddings"):
+                self.n += 1
+                if self.n <= 2:
+                    return FakeResponse({"error": "rate limited"}, status_code=429)
+            return super().post(url, json, timeout)
+
+    session = FlakySession()
+    emb = MistralEmbedder(api_key="t", cache_dir=tmp_path / "api", session=session)
+    m = emb.embed(["texte test"])
+    assert m.shape == (1, MISTRAL_EMBED_DIM)
+    assert session.n == 3  # 2 x 429 + 1 success
+
+
+def test_429_exhausted_raises(tmp_path, monkeypatch) -> None:
+    import orphee.embed.client as client_mod
+
+    monkeypatch.setattr(client_mod, "RATE_LIMIT_BACKOFF_S", 0.0)
+    monkeypatch.setattr(client_mod, "RATE_LIMIT_MAX_RETRIES", 2)
+
+    class Always429(FakeSession):
+        def post(self, url: str, json: dict, timeout: float) -> FakeResponse:
+            return FakeResponse({"error": "rate limited"}, status_code=429)
+
+    emb = MistralEmbedder(api_key="t", cache_dir=tmp_path / "api", session=Always429())
+    with pytest.raises(RuntimeError, match="429"):
         emb.embed(["x"])
 
 

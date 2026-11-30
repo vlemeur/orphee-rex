@@ -4,16 +4,18 @@ from datetime import date
 from pathlib import Path
 
 from orphee.data.chunk import (
+    MAX_HEADER_CHARS,
     chunk_corpus,
     chunk_document,
+    chunk_embed_text,
     chunk_text,
     clean_for_chunking,
     load_chunks,
 )
-from orphee.data.models import Chunk, IncidentNotice
+from orphee.data.models import Chunk, IncidentNotice, InspectionLetter
 
 
-def _notice(body: str) -> IncidentNotice:
+def _notice(body: str, **fields) -> IncidentNotice:
     return IncidentNotice(
         id="doc-1",
         url="https://asnr.test/avis/doc-1",
@@ -21,6 +23,7 @@ def _notice(body: str) -> IncidentNotice:
         published=date(2020, 1, 1),
         updated=date(2021, 6, 1),
         body=body,
+        **fields,
     )
 
 
@@ -124,3 +127,67 @@ def test_chunk_corpus_roundtrip(tmp_path: Path, synthetic_notice_html: str) -> N
     assert chunks[0].doc_id == "evenement-test"
     assert chunks[0].max_freshness == date(2021, 9, 3)
     assert all("Lightbox" not in c.text for c in chunks)
+
+
+def test_chunk_embed_text_prepends_structured_header() -> None:
+    # contextual header (Anthropic contextual retrieval): clean anchors on the
+    # first line, raw chunk text after; the disk text is untouched
+    notice = _notice(
+        "corps utile.", site="Centrale nucléaire de Belleville-sur-Loire", ines_level=1
+    )
+    (c,) = chunk_document(notice)
+    embed_text = chunk_embed_text(c)
+    header, _, body = embed_text.partition("\n")
+    assert body == c.text == "corps utile."
+    assert header.startswith("[Document: ")
+    assert "Événement test" in header
+    assert "site: Centrale nucléaire de Belleville-sur-Loire" in header
+    assert "INES: 1" in header
+    assert c.url in header
+    assert len(header) <= MAX_HEADER_CHARS + 2
+
+
+def test_chunk_embed_text_header_capped_on_huge_titles() -> None:
+    doc = _notice("corps utile.").model_copy(update={"title": "x" * 5000})
+    (c,) = chunk_document(doc)
+    header = chunk_embed_text(c).splitlines()[0]
+    assert len(header) <= MAX_HEADER_CHARS + 2
+
+
+def test_chunk_document_propagates_structured_fields() -> None:
+    notice = IncidentNotice(
+        id="doc-2",
+        url="https://asnr.test/avis/doc-2",
+        title="Avis incident",
+        published=date(2020, 1, 1),
+        body="corps",
+        site="Centrale nucléaire de Belleville-sur-Loire",
+        site_detail="Réacteurs de 1300 MWe - EDF",
+        ines_level=1,
+    )
+    (c,) = chunk_document(notice)
+    assert c.site == "Centrale nucléaire de Belleville-sur-Loire"
+    assert c.ines_level == 1
+    assert "Belleville-sur-Loire" in c.meta
+    assert str(c.ines_level) in c.meta
+
+    letter = InspectionLetter(
+        id="INSSN-LYO-2014-0365",
+        url="https://asnr.test/INSSN-LYO-2014-0365.pdf",
+        title="Lettre de suite d'inspection INSSN-LYO-2014-0365",
+        published=date(2014, 5, 1),
+        reference="INSSN-LYO-2014-0365",
+        division="LYO",
+        inspection_date=date(2014, 4, 2),
+        theme="surveillance des activités",
+        pdf_pages=7,
+        body="corps de la lettre",
+    )
+    (lc,) = chunk_document(letter)
+    assert lc.reference == "INSSN-LYO-2014-0365"
+    assert lc.division == "LYO"
+    assert lc.theme == "surveillance des activités"
+    assert lc.inspection_date == date(2014, 4, 2)
+    assert lc.site is None  # letters leave site null; it lives in the body
+    for anchor in ("INSSN-LYO-2014-0365", "surveillance des activités", "2014-04-02"):
+        assert anchor in lc.meta

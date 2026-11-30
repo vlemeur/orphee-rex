@@ -56,15 +56,21 @@ scrape *args:
 ingest *args:
     uv run --locked python scripts/ingest.py {{args}}
 
+# Regenerate the architecture diagram (docs/architecture.svg, stdlib only, offline)
+diagram:
+    uv run --locked python scripts/make_diagram.py
+
 # Chunk the interim JSONL into embeddable chunks (offline: boilerplate cleaned).
 # Sized in chars: 2000 chars ≈ 500 tokens.
 # e.g. just chunk --max-chars 1200 --overlap-chars 240
 chunk *args:
     uv run --locked python scripts/chunk.py {{args}}
 
-# Embed chunks with mistral-embed (La Plateforme API). Every API batch is
-# cached on disk by payload hash, so re-runs only call the API for new chunks.
-# e.g. just embed --limit 200
+# Embed chunks with mistral-embed (La Plateforme API). Each chunk is embedded
+# via chunk_embed_text (contextual citation header prepended — the one embed
+# text). Every API batch is cached by payload hash, so re-runs only call the
+# API for new chunks.
+# e.g. just embed --limit 200   ·   just embed   (full corpus, paid once)
 embed *args:
     uv run --locked python scripts/embed.py {{args}}
 
@@ -113,3 +119,22 @@ ui *args:
 # so `just ui` again is instant)
 ui-down:
     docker rm -f orphee-qdrant || true
+
+# Build the eval question set from interim docs (Mistral chat API, disk-cached,
+# re-runs are free). --n single-doc factoid questions + --topics multi-doc topic
+# questions (clustered by title keyword). Only docs with max_freshness <= --cutoff.
+# e.g. just make-questions --n 40 --topics 20 --cutoff 2024-12-31
+make-questions *args:
+    uv run --locked python scripts/make_questions.py {{args}}
+
+# Retrieval eval: recall@k + MRR over results/eval/questions.jsonl, with the
+# anti-leakage cutoff applied at search time. --hybrid adds a lexical re-rank of
+# the vector top-N (title+text). Report -> results/eval/retrieval.json
+# e.g. just eval-retrieval --k 20 --cutoff 2024-12-31 --hybrid --rerank
+eval-retrieval *args:
+    uv run --locked python scripts/eval_retrieval.py {{args}}
+
+# Paired comparison of two eval reports: mean diff (B-A) + bootstrap 95% CI
+# e.g. just eval-compare results/eval/baseline.json results/eval/rerank.json
+eval-compare a b:
+    uv run --locked python scripts/compare_reports.py {{a}} {{b}}

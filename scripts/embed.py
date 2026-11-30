@@ -1,12 +1,13 @@
 """Embed the chunks with mistral-embed (La Plateforme API, disk-cached).
 
-Reads data/processed/chunks.jsonl, writes data/processed/embeddings-mistral.npy
-(n_chunks x dim, float32, row order = chunks file order) + a .meta.json sidecar.
-Every API batch is cached by payload hash under results/cache/mistral/, so
-re-runs only call the API for the new chunks.
+Reads data/processed/chunks.jsonl, embeds chunk_embed_text(c) for each chunk
+(contextual citation header prepended — the one and only embed text), and
+writes embeddings-mistral.npy (n_chunks x dim, float32, row order = chunks
+file order) + a .meta.json sidecar. Every API batch is cached by payload hash
+under results/cache/mistral/, so re-runs only call the API for new chunks.
 Examples:
     uv run python scripts/embed.py --limit 200   # smoke
-    uv run python scripts/embed.py                # full corpus
+    uv run python scripts/embed.py                # full corpus (paid once)
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from pathlib import Path
 
 import numpy as np
 
-from orphee.data.chunk import load_chunks
+from orphee.data.chunk import chunk_embed_text, load_chunks
 from orphee.embed import make_embedder
 from orphee.env import load_env
 
@@ -33,17 +34,17 @@ def main() -> None:
     load_env()  # .env at project root, if present
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
 
+    out = Path(args.out)
     chunks = load_chunks(args.chunks)
     if args.limit is not None:
         chunks = chunks[: args.limit]
-    texts = [c.text for c in chunks]
+    texts = [chunk_embed_text(c) for c in chunks]
     embedder = make_embedder(model=args.model)
     print(
         f"embedding {len(texts)} chunks from {args.chunks} "
         f"(backend={embedder.name}, model={embedder.model}, dim={embedder.dim})"
     )
     matrix = embedder.embed(texts)
-    out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     np.save(out, matrix)
     meta = {
