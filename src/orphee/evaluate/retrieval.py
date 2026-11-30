@@ -28,6 +28,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from orphee.embed.client import Embedder
 from orphee.store.base import VectorStore
+from orphee.store.hybrid import HybridSearcher
 
 
 class EvalQuestion(BaseModel):
@@ -80,6 +81,9 @@ class QuestionResult:
     reciprocal_rank: float
     retrieved_doc_ids: list[str]
     scores: list[float]
+    # rank of the best gold doc within the probed top-`rank_probe`
+    # (None if absent): distinguishes near-miss (11-30) from semantic failure
+    gold_best_rank: int | None = None
 
 
 @dataclass
@@ -121,26 +125,38 @@ def evaluate_retrieval(
     k: int = 10,
     max_freshness: date | None = None,
     limit: int | None = None,
+    hybrid: HybridSearcher | None = None,
+    rank_probe: int = 100,
 ) -> RetrievalReport:
     """Embed each question (batched, disk-cached) and search the store top-k.
 
     The anti-leakage cutoff is passed to the store search: only chunks with
-    max_freshness <= cutoff are eligible, whatever the backend.
+    max_freshness <= cutoff are eligible, whatever the backend. With
+    ``hybrid``, the vector top-N is re-ranked lexically (title+text) first.
+    ``rank_probe`` searches deeper than k to record the gold's true rank
+    (near-miss vs semantic failure), at no API cost.
     """
     qs = questions[:limit] if limit is not None else questions
     vectors = embedder.embed([q.question for q in qs])
+    probe = max(k, rank_probe)
     results: list[QuestionResult] = []
     for q, vec in zip(qs, vectors, strict=True):
-        hits = store.search(vec, k, max_freshness=max_freshness)
-        retrieved = [h.chunk.doc_id for h in hits]
+        if hybrid is not None:
+            hits = hybrid.search(q.question, vec, probe, max_freshness=max_freshness)
+        else:
+            hits = store.search(vec, probe, max_freshness=max_freshness)
+        retrieved_all = [h.chunk.doc_id for h in hits]
+        gold = set(q.doc_ids)
+        ranks = [i + 1 for i, doc in enumerate(retrieved_all) if doc in gold]
         results.append(
             QuestionResult(
                 id=q.id,
                 question=q.question,
-                recall=recall_at_k(retrieved, q.doc_ids, k),
-                reciprocal_rank=mrr(retrieved, q.doc_ids),
-                retrieved_doc_ids=retrieved,
-                scores=[h.score for h in hits],
+                recall=recall_at_k(retrieved_all, q.doc_ids, k),
+                reciprocal_rank=mrr(retrieved_all, q.doc_ids),
+                retrieved_doc_ids=retrieved_all[:k],
+                scores=[h.score for h in hits[:k]],
+                gold_best_rank=min(ranks) if ranks else None,
             )
         )
     n = len(results)

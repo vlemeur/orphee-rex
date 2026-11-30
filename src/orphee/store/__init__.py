@@ -7,6 +7,7 @@
 from pathlib import Path
 
 from orphee.store.base import ScoredChunk, VectorStore
+from orphee.store.hybrid import HybridSearcher
 from orphee.store.numpy_store import NumpyStore
 from orphee.store.qdrant_store import (
     DEFAULT_COLLECTION,
@@ -17,6 +18,7 @@ from orphee.store.qdrant_store import (
 __all__ = [
     "DEFAULT_COLLECTION",
     "DEFAULT_STORE_DIR",
+    "HybridSearcher",
     "NumpyStore",
     "QdrantStore",
     "ScoredChunk",

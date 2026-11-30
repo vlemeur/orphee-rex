@@ -21,7 +21,7 @@ from datetime import date
 
 from orphee.embed import make_embedder
 from orphee.env import load_env
-from orphee.store import open_store
+from orphee.store import HybridSearcher, open_store
 from orphee.store.qdrant_store import DEFAULT_COLLECTION, DEFAULT_STORE_DIR
 
 
@@ -58,6 +58,16 @@ def main() -> None:
         "the `just ui` container) instead of the local embedded store",
     )
     parser.add_argument("--collection", default=DEFAULT_COLLECTION)
+    parser.add_argument(
+        "--hybrid",
+        action="store_true",
+        help="re-rank the vector top-N with a lexical score on title+text "
+        "(helps inspection letters, whose signal is in the title)",
+    )
+    parser.add_argument("--candidates", type=int, default=200)
+    parser.add_argument(
+        "--rrf-k", type=int, default=60, help="RRF fusion constant (hybrid mode)"
+    )
     parser.add_argument("--json", action="store_true", help="print results as JSONL")
     args = parser.parse_args()
     load_env()  # .env at project root, if present
@@ -77,9 +87,19 @@ def main() -> None:
         url=args.url,
     )
     query_vec = embedder.embed([args.query])[0]
-    results = store.search(
-        query_vec, args.k, max_freshness=args.max_freshness, sources=args.source
-    )
+    if args.hybrid:
+        searcher = HybridSearcher(store, candidates=args.candidates, rrf_k=args.rrf_k)
+        results = searcher.search(
+            args.query,
+            query_vec,
+            args.k,
+            max_freshness=args.max_freshness,
+            sources=args.source,
+        )
+    else:
+        results = store.search(
+            query_vec, args.k, max_freshness=args.max_freshness, sources=args.source
+        )
 
     if args.json:
         for rank, hit in enumerate(results, start=1):

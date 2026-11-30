@@ -132,25 +132,26 @@ def make_notice(doc_id: str, title: str) -> IncidentNotice:
 class TestTopicClustering:
     def test_cluster_by_shared_title_keyword(self) -> None:
         docs = [
-            make_notice("p1", "Indisponibilité d'une pompe primaire réacteur 1"),
-            make_notice("p2", "Fuite sur une pompe du circuit secondaire"),
-            make_notice("p3", "Anomalie pompe de relevage des eaux"),
-            make_notice("s1", "Réglage incorrect d'une soupape"),
+            make_notice("p1", "Indisponibilité d'une soupape primaire réacteur 1"),
+            make_notice("p2", "Fuite sur une soupape du circuit secondaire"),
+            make_notice("p3", "Anomalie soupape de relevage des eaux usées"),
+            make_notice("s1", "Réglage incorrect d'une vanne"),
             make_notice("u1", "Montée en puissance trop rapide"),
         ]
         clusters = cluster_docs_by_keyword(docs)
-        assert "pompe" in clusters
-        assert {d.id for d in clusters["pompe"]} == {"p1", "p2", "p3"}
-        # unique keywords (df=1) and over-shared ones are excluded
-        assert "soupape" not in clusters
+        assert "soupape" in clusters
+        assert {d.id for d in clusters["soupape"]} == {"p1", "p2", "p3"}
+        # unique keywords (df=1), short noise (len < 6) and generic tokens out
+        assert "vanne" not in clusters
         assert "reacteur" not in clusters  # generic token, filtered
+        assert "pompe" not in clusters  # len 5 < min_len 6: noise filtered
 
     def test_max_df_cap(self) -> None:
-        docs = [make_notice(f"d{i}", f"Anomalie sur la pompe {i}") for i in range(10)]
+        docs = [make_notice(f"d{i}", f"Anomalie sur la soupape {i}") for i in range(10)]
         clusters = cluster_docs_by_keyword(docs, max_df=8)
-        assert "pompe" not in clusters  # df=10 > max_df=8
+        assert "soupape" not in clusters  # df=10 > max_df=8
         clusters2 = cluster_docs_by_keyword(docs, max_df=12)
-        assert len(clusters2["pompe"]) == 10
+        assert len(clusters2["soupape"]) == 10
 
     def test_has_topic_anchor(self) -> None:
         assert has_topic_anchor("Quels avis concernent les pompes ?", "pompe")

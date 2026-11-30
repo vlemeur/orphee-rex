@@ -99,7 +99,24 @@ class TestEvaluateRetrieval:
         assert report.mean_recall_at_k == pytest.approx(1.0)
         assert report.mean_mrr == pytest.approx(1.0)
         assert report.results[0].retrieved_doc_ids[0] == "d1"
+        assert report.results[0].gold_best_rank == 1
         assert report.backend == "numpy"
+
+    def test_gold_best_rank_probe_records_near_miss(self) -> None:
+        # gold d2 is retrieved but at rank 2 with k=1 -> recall 0, rank recorded 2
+        chunks = [make_chunk("d1"), make_chunk("d2")]
+        vectors = np.array([[1.0, 0, 0, 0], [0.9, 0.1, 0, 0]], dtype=np.float32)
+        store = NumpyStore(chunks, vectors)
+        embedder = FakeEmbedder({"q ?": [1.0, 0, 0, 0]})
+        questions = [EvalQuestion(id="q1", question="q ?", doc_ids=["d2"])]
+        report = evaluate_retrieval(store, embedder, questions, k=1, rank_probe=10)
+        r = report.results[0]
+        assert r.recall == 0.0
+        assert r.gold_best_rank == 2
+        # absent gold -> None
+        questions2 = [EvalQuestion(id="q2", question="q ?", doc_ids=["nope"])]
+        report2 = evaluate_retrieval(store, embedder, questions2, k=1, rank_probe=10)
+        assert report2.results[0].gold_best_rank is None
 
     def test_partial_recall_and_mrr(self) -> None:
         # Two gold docs; only one is retrieved in the top-k.

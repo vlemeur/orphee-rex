@@ -122,7 +122,8 @@ make-questions *args:
     uv run --locked python scripts/make_questions.py {{args}}
 
 # Retrieval eval: recall@k + MRR over results/eval/questions.jsonl, with the
-# anti-leakage cutoff applied at search time. Report -> results/eval/retrieval.json
-# e.g. just eval-retrieval --k 10 --cutoff 2024-12-31
+# anti-leakage cutoff applied at search time. --hybrid adds a lexical re-rank of
+# the vector top-N (title+text). Report -> results/eval/retrieval.json
+# e.g. just eval-retrieval --k 20 --cutoff 2024-12-31 --hybrid
 eval-retrieval *args:
     uv run --locked python scripts/eval_retrieval.py {{args}}

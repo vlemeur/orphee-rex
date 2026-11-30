@@ -20,14 +20,29 @@ from datetime import date
 from orphee.embed import make_embedder
 from orphee.env import load_env
 from orphee.evaluate import evaluate_retrieval, load_questions
-from orphee.store import open_store
+from orphee.store import HybridSearcher, open_store
 from orphee.store.qdrant_store import DEFAULT_COLLECTION, DEFAULT_STORE_DIR
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--questions", default="results/eval/questions.jsonl")
-    parser.add_argument("--k", type=int, default=10)
+    parser.add_argument("--k", type=int, default=20)
+    parser.add_argument(
+        "--hybrid",
+        action="store_true",
+        help="re-rank the vector top-N with a lexical score on title+text",
+    )
+    parser.add_argument("--candidates", type=int, default=200)
+    parser.add_argument(
+        "--rrf-k", type=int, default=60, help="RRF fusion constant (hybrid mode)"
+    )
+    parser.add_argument(
+        "--rank-probe",
+        type=int,
+        default=100,
+        help="search deeper than k to record the gold's true rank",
+    )
     parser.add_argument(
         "--cutoff",
         "--max-freshness",
@@ -67,6 +82,11 @@ def main() -> None:
         collection=args.collection,
         url=args.url,
     )
+    hybrid = (
+        HybridSearcher(store, candidates=args.candidates, rrf_k=args.rrf_k)
+        if args.hybrid
+        else None
+    )
     report = evaluate_retrieval(
         store,
         embedder,
@@ -74,17 +94,20 @@ def main() -> None:
         k=args.k,
         max_freshness=args.max_freshness,
         limit=args.limit,
+        hybrid=hybrid,
+        rank_probe=args.rank_probe,
     )
     report.save(args.out)
     print(
-        f"backend={report.backend} k={report.k} cutoff={report.max_freshness} "
-        f"questions={report.n_questions}"
+        f"backend={report.backend} k={report.k} hybrid={args.hybrid} "
+        f"cutoff={report.max_freshness} questions={report.n_questions}"
     )
     for r in report.results:
         top = f"{r.scores[0]:.3f}" if r.scores else "-"
+        rank = str(r.gold_best_rank) if r.gold_best_rank is not None else "absent"
         print(
-            f"  {r.id}  recall@{report.k}={r.recall:.2f}  "
-            f"mrr={r.reciprocal_rank:.2f}  top={top}  {r.question[:70]}"
+            f"  {r.id}  recall@{report.k}={r.recall:.2f}  mrr={r.reciprocal_rank:.2f}  "
+            f"gold_rank={rank}  top={top}  {r.question[:60]}"
         )
     print(
         f"mean recall@{report.k} = {report.mean_recall_at_k:.3f}   "

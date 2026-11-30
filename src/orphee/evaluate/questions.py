@@ -13,11 +13,16 @@ from __future__ import annotations
 
 import json
 import re
-import unicodedata
 from collections import Counter
 from collections.abc import Sequence
 
 from orphee.data.models import AsnrDocument
+from orphee.textutil import (
+    DEFAULT_STOPWORDS,
+    NUCLEAR_GENERIC,
+    fold,
+    tokens,
+)
 
 SYSTEM_PROMPT = (
     "Tu es un évaluateur d'un moteur de recherche sur le retour d'expérience "
@@ -54,95 +59,14 @@ TOPIC_USER_PROMPT_TMPL = (
     'Réponds UNIQUEMENT avec un JSON valide : {{"question": "..."}}'
 )
 
-# French stopwords (accent-folded); tokens shorter than 4 chars are dropped
-# anyway by _tokens, so this only needs the 4+ char ones.
-STOPWORDS = frozenset(
-    [
-        "alors",
-        "ainsi",
-        "apres",
-        "avec",
-        "avant",
-        "cette",
-        "ceci",
-        "cela",
-        "dont",
-        "depuis",
-        "entre",
-        "mais",
-        "parmi",
-        "pendant",
-        "pour",
-        "quel",
-        "quelle",
-        "quelles",
-        "quels",
-        "leur",
-        "leurs",
-        "notre",
-        "tout",
-        "tous",
-        "toute",
-        "toutes",
-        "votre",
-        "vos",
-    ]
-)
+STOPWORDS = DEFAULT_STOPWORDS
+GENERIC_TOKENS = NUCLEAR_GENERIC
 
-# Generic nuclear-vocabulary tokens: overlapping on one of these alone does
-# NOT prove the question identifies THIS document (every doc says "réacteur",
-# "centrale", "INES"...). has_anchor requires a non-generic anchor or a year.
-GENERIC_TOKENS = frozenset(
-    [
-        "reacteur",
-        "reacteurs",
-        "centrale",
-        "nucleaire",
-        "nucleaires",
-        "incident",
-        "incidents",
-        "evenement",
-        "evenements",
-        "anomalie",
-        "anomalies",
-        "niveau",
-        "echelle",
-        "ines",
-        "asnr",
-        "inspection",
-        "lettre",
-        "suite",
-        "arret",
-        "arrets",
-        "significatif",
-        "significative",
-        "surete",
-        "declaration",
-        "declare",
-        "document",
-        "documents",
-        "avis",
-        "publie",
-        "publication",
-        "evenementielle",
-    ]
-)
-
-_TOKEN_RE = re.compile(r"[a-z0-9]+")
 _YEAR_RE = re.compile(r"\d{4}")
 
 
-def _fold(s: str) -> str:
-    """Lowercase + strip diacritics (NFKD), e.g. 'Événement' -> 'evenement'."""
-    nfkd = unicodedata.normalize("NFKD", s)
-    return "".join(c for c in nfkd if not unicodedata.combining(c)).lower()
-
-
-def _tokens(s: str) -> set[str]:
-    """Content tokens: folded, alphanumeric, len >= 4, minus stopwords."""
-    return {
-        t for t in _TOKEN_RE.findall(_fold(s)) if len(t) >= 4 and t not in STOPWORDS
-    }
+def _tokens(s: str, *, min_len: int = 4) -> set[str]:
+    return tokens(s, min_len=min_len, stopwords=STOPWORDS)
 
 
 def extract_question(text: str) -> str | None:
@@ -219,19 +143,21 @@ def cluster_docs_by_keyword(
     *,
     min_df: int = 2,
     max_df: int = 8,
-    min_len: int = 5,
+    min_len: int = 6,
 ) -> dict[str, list[AsnrDocument]]:
-    """Group docs by a salient TITLE token shared by min_df..max_df docs.
+    """Group docs by a salient token (title + theme) shared by min_df..max_df docs.
 
     Used to build multi-document (thematic) eval questions: the keyword is
-    the topic anchor, and the cluster members are the gold doc_ids. Only
-    title tokens are used (len >= min_len, minus stopwords/generic) so
-    clusters stay tight and interpretable.
+    the topic anchor, and the cluster members are the gold doc_ids. Tokens
+    must be >= min_len (6 filters out short verbs/noise like "resumer"),
+    minus stopwords/generic nuclear vocabulary, so clusters stay tight and
+    interpretable.
     """
     df: Counter[str] = Counter()
     doc_keywords: list[set[str]] = []
     for doc in docs:
-        keywords = {t for t in _tokens(doc.title) if len(t) >= min_len} - GENERIC_TOKENS
+        theme = getattr(doc, "theme", None) or ""
+        keywords = _tokens(f"{doc.title} {theme}", min_len=min_len) - GENERIC_TOKENS
         doc_keywords.append(keywords)
         for kw in keywords:
             df[kw] += 1
@@ -244,7 +170,7 @@ def cluster_docs_by_keyword(
 
 def has_topic_anchor(question: str, keyword: str) -> bool:
     """True if the thematic question explicitly mentions the topic keyword."""
-    return _fold(keyword) in _tokens(question)
+    return fold(keyword) in _tokens(question)
 
 
 def build_topic_messages(
