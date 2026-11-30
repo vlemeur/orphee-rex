@@ -127,6 +127,7 @@ NODES = [
             "fusion), vec top-1000 + lexical",
             "anchors x3 / title x2 / body x2",
             "eval: recall@k, MRR, cutoff",
+            "rerank: mistral-ranker top-100 (opt.)",
             "make-questions / chat (brique B)",
             "scripts/retrieve.py, eval_retrieval.py",
         ],

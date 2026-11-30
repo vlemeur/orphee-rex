@@ -38,6 +38,12 @@ def main() -> None:
         "--rrf-k", type=int, default=20, help="RRF fusion constant (hybrid mode)"
     )
     parser.add_argument(
+        "--rerank",
+        action="store_true",
+        help="re-score the fused top-pool with Mistral's cross-encoder reranker",
+    )
+    parser.add_argument("--rerank-pool", type=int, default=100)
+    parser.add_argument(
         "--rank-probe",
         type=int,
         default=100,
@@ -82,11 +88,17 @@ def main() -> None:
         collection=args.collection,
         url=args.url,
     )
-    hybrid = (
-        HybridSearcher(store, candidates=args.candidates, rrf_k=args.rrf_k)
-        if args.hybrid
-        else None
-    )
+    hybrid = None
+    if args.hybrid:
+        from orphee.rerank import make_reranker
+
+        hybrid = HybridSearcher(
+            store,
+            candidates=args.candidates,
+            rrf_k=args.rrf_k,
+            reranker=make_reranker() if args.rerank else None,
+            rerank_pool=args.rerank_pool,
+        )
     report = evaluate_retrieval(
         store,
         embedder,
@@ -100,7 +112,8 @@ def main() -> None:
     report.save(args.out)
     print(
         f"backend={report.backend} k={report.k} hybrid={args.hybrid} "
-        f"cutoff={report.max_freshness} questions={report.n_questions}"
+        f"rerank={args.rerank} cutoff={report.max_freshness} "
+        f"questions={report.n_questions}"
     )
     for r in report.results:
         top = f"{r.scores[0]:.3f}" if r.scores else "-"

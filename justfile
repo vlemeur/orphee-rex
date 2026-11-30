@@ -130,6 +130,11 @@ make-questions *args:
 # Retrieval eval: recall@k + MRR over results/eval/questions.jsonl, with the
 # anti-leakage cutoff applied at search time. --hybrid adds a lexical re-rank of
 # the vector top-N (title+text). Report -> results/eval/retrieval.json
-# e.g. just eval-retrieval --k 20 --cutoff 2024-12-31 --hybrid
+# e.g. just eval-retrieval --k 20 --cutoff 2024-12-31 --hybrid --rerank
 eval-retrieval *args:
     uv run --locked python scripts/eval_retrieval.py {{args}}
+
+# Paired comparison of two eval reports: mean diff (B-A) + bootstrap 95% CI
+# e.g. just eval-compare results/eval/baseline.json results/eval/rerank.json
+eval-compare a b:
+    uv run --locked python scripts/compare_reports.py {{a}} {{b}}

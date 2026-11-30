@@ -161,6 +161,30 @@ class TestHybridSearch:
         fused = hybrid.search("pompe primaire", vec, k=20)
         assert "gold#0" in {h.chunk.chunk_id for h in fused}
 
+    def test_reranker_reorders_fused_pool(self) -> None:
+        class FakeReranker:
+            model = "fake"
+
+            def rerank(self, query, documents, top_n=None):
+                # reverse the pool: last fused hit becomes first
+                return [
+                    (len(documents) - 1 - i, 1.0 - i * 0.01)
+                    for i in range(len(documents))
+                ]
+
+        chunks = [make_chunk(f"c{i}#0", f"doc {i}", f"texte {i}") for i in range(5)]
+        hits = [ScoredChunk(c, 0.9 - i * 0.01) for i, c in enumerate(chunks)]
+        hybrid = HybridSearcher(
+            FakeStore(hits),
+            candidates=10,
+            rrf_k=60,
+            reranker=FakeReranker(),
+            rerank_pool=5,
+        )
+        out = hybrid.search("pompe primaire", np.zeros(4, dtype=np.float32), k=3)
+        assert [h.chunk.chunk_id for h in out] == ["c4#0", "c3#0", "c2#0"]
+        assert out[0].score == 1.0  # relevance score replaces the RRF score
+
     def test_on_numpy_store(self) -> None:
         chunks = [
             make_chunk("a#0", "Pompe primaire", "texte générique a"),

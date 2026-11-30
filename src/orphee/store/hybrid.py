@@ -28,7 +28,9 @@ from datetime import date
 
 import numpy as np
 
+from orphee.data.chunk import chunk_embed_text
 from orphee.data.models import MAX_META_TITLE_CHARS, Chunk
+from orphee.rerank import Reranker
 from orphee.store.base import ScoredChunk, VectorStore
 from orphee.textutil import DEFAULT_STOPWORDS, NUCLEAR_GENERIC, tokens
 
@@ -43,11 +45,18 @@ class HybridSearcher:
     """Re-ranks a VectorStore's top-N candidates with RRF(vector, lexical)."""
 
     def __init__(
-        self, store: VectorStore, candidates: int = 1000, rrf_k: int = 20
+        self,
+        store: VectorStore,
+        candidates: int = 1000,
+        rrf_k: int = 20,
+        reranker: Reranker | None = None,
+        rerank_pool: int = 100,
     ) -> None:
         self.store = store
         self.candidates = candidates
         self.rrf_k = rrf_k
+        self.reranker = reranker
+        self.rerank_pool = rerank_pool
 
     def lexical(self, query_tokens: set[str], chunk: Chunk) -> float:
         """Normalized overlap of query tokens with title300 (x2) + anchors
@@ -99,4 +108,15 @@ class HybridSearcher:
             ScoredChunk(h.chunk, score) for h, score in zip(hits, rrf, strict=True)
         ]
         fused.sort(key=lambda s: -s.score)
+        if self.reranker is not None and fused:
+            pool = fused[: self.rerank_pool]
+            docs = [chunk_embed_text(h.chunk) for h in pool]
+            ranked = self.reranker.rerank(query_text, docs, top_n=len(pool))
+            by_index = {idx: score for idx, score in ranked}
+            order = sorted(range(len(pool)), key=lambda i: -by_index.get(i, 0.0))
+            reranked = [
+                ScoredChunk(pool[i].chunk, by_index.get(i, pool[i].score))
+                for i in order
+            ]
+            fused = reranked + fused[self.rerank_pool :]
         return fused[:k]

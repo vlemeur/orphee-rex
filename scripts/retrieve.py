@@ -68,6 +68,13 @@ def main() -> None:
     parser.add_argument(
         "--rrf-k", type=int, default=20, help="RRF fusion constant (hybrid mode)"
     )
+    parser.add_argument(
+        "--rerank",
+        action="store_true",
+        help="re-score the fused top-pool with Mistral's cross-encoder reranker "
+        "(API, disk-cached)",
+    )
+    parser.add_argument("--rerank-pool", type=int, default=100)
     parser.add_argument("--json", action="store_true", help="print results as JSONL")
     args = parser.parse_args()
     load_env()  # .env at project root, if present
@@ -88,7 +95,15 @@ def main() -> None:
     )
     query_vec = embedder.embed([args.query])[0]
     if args.hybrid:
-        searcher = HybridSearcher(store, candidates=args.candidates, rrf_k=args.rrf_k)
+        from orphee.rerank import make_reranker
+
+        searcher = HybridSearcher(
+            store,
+            candidates=args.candidates,
+            rrf_k=args.rrf_k,
+            reranker=make_reranker() if args.rerank else None,
+            rerank_pool=args.rerank_pool,
+        )
         results = searcher.search(
             args.query,
             query_vec,
