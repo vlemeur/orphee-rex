@@ -1,8 +1,8 @@
-"""Tests for orphee.sources.resolve_sources — offline, no network."""
+"""Tests for orphee.data.sources.resolve_sources — offline, no network."""
 
 import pytest
 
-from orphee import sources
+from orphee.data import sources
 
 
 def test_resolve_all_returns_every_registered_source() -> None:

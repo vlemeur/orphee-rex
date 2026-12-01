@@ -2,7 +2,7 @@
 
 import pytest
 
-from orphee.synthpdf import pdf_from_lines
+from orphee.demo.synthpdf import pdf_from_lines
 
 # Minimal synthetic ASNR incident-notice page, mirroring the Ibexa structure
 # verified on the real pages during recon (ArticleHeader / Tooltip / RichText

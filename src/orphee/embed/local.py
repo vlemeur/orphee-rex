@@ -18,7 +18,7 @@ import hashlib
 import numpy as np
 
 from orphee.embed.client import MISTRAL_EMBED_DIM
-from orphee.textutil import tokens
+from orphee.pipeline.textutil import tokens
 
 HASH_EMBED_DIM = MISTRAL_EMBED_DIM  # drop-in with the API embedder
 

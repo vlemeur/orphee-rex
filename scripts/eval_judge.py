@@ -15,13 +15,13 @@ import argparse
 import logging
 from datetime import date
 
-from orphee.chat import DEFAULT_UI_CHAT_MODEL
 from orphee.embed import make_embedder
 from orphee.embed.client import DEFAULT_CHAT_MODEL, MistralChat
 from orphee.env import load_env
 from orphee.evaluate import evaluate_judged, load_questions
 from orphee.evaluate.judge import MistralJudge
-from orphee.rerank import make_reranker
+from orphee.pipeline.chat import DEFAULT_UI_CHAT_MODEL
+from orphee.pipeline.rerank import make_reranker
 from orphee.store import HybridSearcher, open_store
 from orphee.store.qdrant_store import DEFAULT_COLLECTION, DEFAULT_STORE_DIR
 

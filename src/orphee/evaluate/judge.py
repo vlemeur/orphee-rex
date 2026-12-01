@@ -22,7 +22,11 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Protocol
 
-from orphee.chat import (
+from orphee.embed.client import DEFAULT_CHAT_MODEL, Embedder, MistralChat
+from orphee.evaluate.chat_eval import NEGATIVE_QUESTIONS
+from orphee.evaluate.retrieval import EvalQuestion
+from orphee.evaluate.stats import RunStats, cache_snapshot, collect_caches
+from orphee.pipeline.chat import (
     ChatCompleter,
     answer,
     build_context,
@@ -30,10 +34,6 @@ from orphee.chat import (
     parse_citations,
     retrieve_context,
 )
-from orphee.embed.client import DEFAULT_CHAT_MODEL, Embedder, MistralChat
-from orphee.evaluate.chat_eval import NEGATIVE_QUESTIONS
-from orphee.evaluate.retrieval import EvalQuestion
-from orphee.evaluate.stats import RunStats, cache_snapshot, collect_caches
 from orphee.store.base import VectorStore
 from orphee.store.hybrid import HybridSearcher
 

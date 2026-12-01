@@ -25,7 +25,6 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from orphee.chat import ChatCompleter, answer, retrieve_context
 from orphee.data.chunk import (
     DEFAULT_MAX_CHARS,
     DEFAULT_OVERLAP_CHARS,
@@ -35,6 +34,8 @@ from orphee.data.chunk import (
     load_chunks,
 )
 from orphee.data.ingest import IngestReport, ingest_cache
+from orphee.data.sources import SOURCES
+from orphee.demo.synthpdf import pdf_from_lines
 from orphee.embed.client import Embedder
 from orphee.embed.local import HashEmbedder
 from orphee.evaluate.chat_eval import ChatReport, evaluate_chat
@@ -45,14 +46,13 @@ from orphee.evaluate.retrieval import (
     load_questions,
 )
 from orphee.net.http import cache_key
-from orphee.sources import SOURCES
+from orphee.pipeline.chat import ChatCompleter, answer, retrieve_context
+from orphee.pipeline.textutil import DEFAULT_STOPWORDS, NUCLEAR_GENERIC, tokens
 from orphee.store.base import VectorStore
 from orphee.store.hybrid import HybridSearcher
 from orphee.store.numpy_store import NumpyStore
-from orphee.synthpdf import pdf_from_lines
-from orphee.textutil import DEFAULT_STOPWORDS, NUCLEAR_GENERIC, tokens
 
-DEMO_ROOT = Path(__file__).resolve().parents[2] / "examples" / "demo"
+DEMO_ROOT = Path(__file__).resolve().parents[3] / "examples" / "demo"
 DEMO_URLS_TSV = DEMO_ROOT / "urls.tsv"
 DEMO_QUESTIONS = DEMO_ROOT / "questions.jsonl"
 # Fixed timestamp so the rebuilt raw cache is byte-identical across runs.

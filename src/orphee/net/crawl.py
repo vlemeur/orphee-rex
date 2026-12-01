@@ -29,8 +29,8 @@ from urllib.parse import urljoin
 from bs4 import BeautifulSoup
 from tqdm import tqdm
 
+from orphee.data.sources import SourceSpec
 from orphee.net.http import FetchClient, FetchError, cache_key
-from orphee.sources import SourceSpec
 
 logger = logging.getLogger(__name__)
 

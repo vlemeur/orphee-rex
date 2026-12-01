@@ -7,9 +7,14 @@ hybrid RRF -> DemoChat -> retrieval + chat eval. No network, no API key.
 from datetime import date
 from pathlib import Path
 
-from orphee.chat import build_context, build_messages, is_abstention, parse_citations
 from orphee.data.models import Chunk
-from orphee.demo import DEMO_ROOT, DemoChat, build_raw_cache, run_demo
+from orphee.demo.core import DEMO_ROOT, DemoChat, build_raw_cache, run_demo
+from orphee.pipeline.chat import (
+    build_context,
+    build_messages,
+    is_abstention,
+    parse_citations,
+)
 from orphee.store.base import ScoredChunk
 
 

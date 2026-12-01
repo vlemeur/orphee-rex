@@ -16,11 +16,11 @@ import argparse
 import logging
 from datetime import date
 
-from orphee.chat import DEFAULT_UI_CHAT_MODEL, answer, retrieve_context
 from orphee.embed import make_embedder
 from orphee.embed.client import MistralChat
 from orphee.env import load_env
-from orphee.rerank import make_reranker
+from orphee.pipeline.chat import DEFAULT_UI_CHAT_MODEL, answer, retrieve_context
+from orphee.pipeline.rerank import make_reranker
 from orphee.store import HybridSearcher, open_store
 from orphee.store.qdrant_store import DEFAULT_COLLECTION, DEFAULT_STORE_DIR
 

@@ -1,8 +1,9 @@
-"""Offline tests for orphee.chat — fake chat completer, no network."""
+"""Offline tests for orphee.pipeline.chat — fake chat completer, no network."""
 
 from datetime import date
 
-from orphee.chat import (
+from orphee.data.models import Chunk
+from orphee.pipeline.chat import (
     ABSTAIN_MESSAGE,
     answer,
     build_context,
@@ -10,7 +11,6 @@ from orphee.chat import (
     is_abstention,
     parse_citations,
 )
-from orphee.data.models import Chunk
 from orphee.store.base import ScoredChunk
 
 

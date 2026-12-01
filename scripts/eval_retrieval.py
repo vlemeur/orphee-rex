@@ -96,7 +96,7 @@ def main() -> None:
     )
     hybrid = None
     if args.hybrid:
-        from orphee.rerank import make_reranker
+        from orphee.pipeline.rerank import make_reranker
 
         hybrid = HybridSearcher(
             store,

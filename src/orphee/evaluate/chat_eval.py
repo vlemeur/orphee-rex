@@ -22,16 +22,16 @@ from dataclasses import asdict, dataclass
 from datetime import date
 from pathlib import Path
 
-from orphee.chat import (
+from orphee.embed.client import DEFAULT_CHAT_MODEL, Embedder
+from orphee.evaluate.retrieval import EvalQuestion, mrr, recall_at_k
+from orphee.evaluate.stats import RunStats, cache_snapshot, collect_caches
+from orphee.pipeline.chat import (
     ChatCompleter,
     answer,
     is_abstention,
     parse_citations,
     retrieve_context,
 )
-from orphee.embed.client import DEFAULT_CHAT_MODEL, Embedder
-from orphee.evaluate.retrieval import EvalQuestion, mrr, recall_at_k
-from orphee.evaluate.stats import RunStats, cache_snapshot, collect_caches
 from orphee.store.base import VectorStore
 from orphee.store.hybrid import HybridSearcher
 

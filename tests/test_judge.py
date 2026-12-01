@@ -156,7 +156,7 @@ class TestEvaluateJudged:
         assert judge.calls == len(report.results)
 
     def test_abstention_not_judged(self) -> None:
-        from orphee.chat import ABSTAIN_MESSAGE
+        from orphee.pipeline.chat import ABSTAIN_MESSAGE
 
         chunks = [make_chunk("d1", "texte de d1")]
         store = NumpyStore(chunks, np.array([[1.0, 0, 0, 0]], dtype=np.float32))

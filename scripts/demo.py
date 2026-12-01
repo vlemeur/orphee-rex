@@ -16,8 +16,8 @@ from __future__ import annotations
 import argparse
 import logging
 
-from orphee.chat import parse_citations
-from orphee.demo import DEMO_ROOT, run_demo
+from orphee.demo.core import DEMO_ROOT, run_demo
+from orphee.pipeline.chat import parse_citations
 
 
 def main() -> None:
