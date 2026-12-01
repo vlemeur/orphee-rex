@@ -1,11 +1,11 @@
-"""Tests for orphee.crawl — offline: a fake client serves synthetic sitemaps."""
+"""Tests for orphee.net.crawl — offline: a fake client serves synthetic sitemaps."""
 
 import json
 from typing import Any
 
-from orphee import crawl
+from orphee.data.sources import SourceSpec
+from orphee.net import crawl
 from orphee.net.http import FetchError
-from orphee.sources import SourceSpec
 
 
 class FakeClient:

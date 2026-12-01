@@ -20,11 +20,10 @@ import argparse
 import logging
 from pathlib import Path
 
-from orphee import crawl, sources
+from orphee.data.sources import SourceSpec
 from orphee.env import load_env
-from orphee.net import robots
+from orphee.net import crawl, robots, sources
 from orphee.net.http import HttpClient
-from orphee.sources import SourceSpec
 
 logger = logging.getLogger(__name__)
 

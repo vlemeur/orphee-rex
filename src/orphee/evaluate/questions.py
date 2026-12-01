@@ -18,7 +18,7 @@ from collections.abc import Sequence
 from datetime import date
 
 from orphee.data.models import AsnrDocument
-from orphee.textutil import (
+from orphee.pipeline.textutil import (
     DEFAULT_STOPWORDS,
     NUCLEAR_GENERIC,
     fold,

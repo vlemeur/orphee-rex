@@ -4,7 +4,9 @@ default_stages = ["pre-commit"]
 [[repos]]
 repo = "builtin"
 hooks = [
-    { id = "check-added-large-files" },
+    # reports/ holds generated eval reports (up to ~550 KB, copied verbatim by
+    # `just publish-reports`, never hand-edited) — exempt from the size cap.
+    { id = "check-added-large-files", exclude = "^reports/" },
     { id = "check-json" },
     { id = "check-merge-conflict" },
     { id = "check-toml" },

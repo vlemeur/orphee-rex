@@ -96,7 +96,7 @@ def main() -> None:
     )
     hybrid = None
     if args.hybrid:
-        from orphee.rerank import make_reranker
+        from orphee.pipeline.rerank import make_reranker
 
         hybrid = HybridSearcher(
             store,
@@ -134,6 +134,14 @@ def main() -> None:
         f"mean recall@{report.k} = {report.mean_recall_at_k:.3f}   "
         f"mean MRR = {report.mean_mrr:.3f}"
     )
+    if report.stats is not None:
+        s = report.stats
+        print(
+            f"run: wall={s.wall_s:.2f}s  per-q mean={s.mean_ms:.1f}ms "
+            f"p50={s.p50_ms:.1f}ms p95={s.p95_ms:.1f}ms  "
+            f"api_calls={s.api_calls} cache_hit_rate={s.cache_hit_rate:.1%} "
+            f"est_cost=${s.est_cost_usd:.4f}"
+        )
     print(f"report -> {args.out}")
 
 

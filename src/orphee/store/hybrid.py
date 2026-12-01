@@ -30,9 +30,9 @@ import numpy as np
 
 from orphee.data.chunk import chunk_embed_text
 from orphee.data.models import MAX_META_TITLE_CHARS, Chunk
-from orphee.rerank import Reranker
+from orphee.pipeline.rerank import Reranker
+from orphee.pipeline.textutil import DEFAULT_STOPWORDS, NUCLEAR_GENERIC, tokens
 from orphee.store.base import ScoredChunk, VectorStore
-from orphee.textutil import DEFAULT_STOPWORDS, NUCLEAR_GENERIC, tokens
 
 # Lexical weights: structured anchors are the strongest signal, then the
 # (truncated) title, then the body. Denominator = (TITLE + ANCHOR) * |q|.

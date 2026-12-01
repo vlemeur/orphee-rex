@@ -12,12 +12,12 @@ import argparse
 import logging
 from datetime import date
 
-from orphee.chat import DEFAULT_UI_CHAT_MODEL
 from orphee.embed import make_embedder
 from orphee.embed.client import MistralChat
 from orphee.env import load_env
 from orphee.evaluate import evaluate_chat, load_questions
-from orphee.rerank import make_reranker
+from orphee.pipeline.chat import DEFAULT_UI_CHAT_MODEL
+from orphee.pipeline.rerank import make_reranker
 from orphee.store import HybridSearcher, open_store
 from orphee.store.qdrant_store import DEFAULT_COLLECTION, DEFAULT_STORE_DIR
 
@@ -110,6 +110,14 @@ def main() -> None:
         f"answered={report.mean_answered:.3f} gold_cited={report.mean_gold_cited:.3f}"
     )
     print(f"negatives: abstained={report.mean_abstained:.3f}")
+    if report.stats is not None:
+        s = report.stats
+        print(
+            f"run: wall={s.wall_s:.2f}s  per-q mean={s.mean_ms:.1f}ms "
+            f"p50={s.p50_ms:.1f}ms p95={s.p95_ms:.1f}ms  "
+            f"api_calls={s.api_calls} cache_hit_rate={s.cache_hit_rate:.1%} "
+            f"est_cost=${s.est_cost_usd:.4f}"
+        )
     print(f"report -> {args.out}")
 
 

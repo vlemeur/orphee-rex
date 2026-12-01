@@ -16,10 +16,10 @@ from __future__ import annotations
 import argparse
 import logging
 
-from orphee import sources
+from orphee.data import sources
 from orphee.data.ingest import ingest_cache
+from orphee.data.sources import SourceSpec
 from orphee.env import load_env
-from orphee.sources import SourceSpec
 
 
 def _ingest_source(spec: SourceSpec, args: argparse.Namespace) -> None:

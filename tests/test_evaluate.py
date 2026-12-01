@@ -101,6 +101,11 @@ class TestEvaluateRetrieval:
         assert report.results[0].retrieved_doc_ids[0] == "d1"
         assert report.results[0].gold_best_rank == 1
         assert report.backend == "numpy"
+        # run stats recorded (FakeEmbedder has no disk cache -> 0 API calls)
+        assert report.stats is not None
+        assert report.stats.n == 1
+        assert report.stats.api_calls == 0
+        assert "est_cost_usd" in report.stats.to_dict()
 
     def test_gold_best_rank_probe_records_near_miss(self) -> None:
         # gold d2 is retrieved but at rank 2 with k=1 -> recall 0, rank recorded 2

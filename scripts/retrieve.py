@@ -96,7 +96,7 @@ def main() -> None:
     )
     query_vec = embedder.embed([args.query])[0]
     if args.hybrid:
-        from orphee.rerank import make_reranker
+        from orphee.pipeline.rerank import make_reranker
 
         searcher = HybridSearcher(
             store,

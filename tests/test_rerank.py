@@ -1,9 +1,9 @@
-"""Offline tests for orphee.rerank — fake session + disk cache, no network."""
+"""Offline tests for orphee.pipeline.rerank — fake session + disk cache, no network."""
 
 import pytest
 
 from orphee.embed.client import MistralChat
-from orphee.rerank import (
+from orphee.pipeline.rerank import (
     MISTRAL_RERANK_MODEL,
     LLMListwiseReranker,
     MistralReranker,

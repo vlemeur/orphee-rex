@@ -1,8 +1,9 @@
-"""Offline tests for orphee.chat — fake chat completer, no network."""
+"""Offline tests for orphee.pipeline.chat — fake chat completer, no network."""
 
 from datetime import date
 
-from orphee.chat import (
+from orphee.data.models import Chunk
+from orphee.pipeline.chat import (
     ABSTAIN_MESSAGE,
     answer,
     build_context,
@@ -10,7 +11,6 @@ from orphee.chat import (
     is_abstention,
     parse_citations,
 )
-from orphee.data.models import Chunk
 from orphee.store.base import ScoredChunk
 
 
@@ -62,9 +62,18 @@ def test_build_context_numbers_and_truncates() -> None:
     ctx = build_context(hits, max_chars=100)
     assert ctx.startswith("[1] Titre A — https://example.test/a#0\n")
     assert "[2] Titre B" in ctx and "corps B" in ctx
-    # first excerpt truncated to max_chars
-    first_text = ctx.split("\n", 1)[1].split("\n\n")[0]
+    # metadata line present (dates at least; anchors when set)
+    assert "métadonnées:" in ctx and "publié le 2024-01-01" in ctx
+    # first excerpt truncated to max_chars (last line of the first block)
+    first_text = ctx.split("\n\n")[0].splitlines()[-1]
     assert len(first_text) <= 100
+
+
+def test_build_context_includes_structured_anchors() -> None:
+    chunk = make_chunk("a#0", "Titre A", "corps")
+    chunk = chunk.model_copy(update={"site": "Centrale de Gravelines", "ines_level": 2})
+    ctx = build_context([ScoredChunk(chunk, 0.9)])
+    assert "Centrale de Gravelines" in ctx and "2" in ctx.splitlines()[1]
 
 
 def test_build_messages_structure() -> None:
