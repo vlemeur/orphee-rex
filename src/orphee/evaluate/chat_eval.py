@@ -17,6 +17,7 @@ The sealed holdout is never used to iterate, only scored once.
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import asdict, dataclass
 from datetime import date
 from pathlib import Path
@@ -30,6 +31,7 @@ from orphee.chat import (
 )
 from orphee.embed.client import DEFAULT_CHAT_MODEL, Embedder
 from orphee.evaluate.retrieval import EvalQuestion, mrr, recall_at_k
+from orphee.evaluate.stats import RunStats, cache_snapshot, collect_caches
 from orphee.store.base import VectorStore
 from orphee.store.hybrid import HybridSearcher
 
@@ -82,6 +84,7 @@ class ChatReport:
     mean_gold_cited: float  # over positives
     mean_abstained: float  # over negatives
     results: list[ChatQuestionResult]
+    stats: RunStats | None = None  # latency + API-cost accounting of the run
 
     def save(self, path: Path | str) -> None:
         path = Path(path)
@@ -97,6 +100,7 @@ class ChatReport:
             "mean_answered": self.mean_answered,
             "mean_gold_cited": self.mean_gold_cited,
             "mean_abstained": self.mean_abstained,
+            "stats": self.stats.to_dict() if self.stats else None,
             "results": [asdict(r) for r in self.results],
         }
         path.write_text(
@@ -118,65 +122,63 @@ def evaluate_chat(
     model: str = DEFAULT_CHAT_MODEL,
 ) -> ChatReport:
     """Run the chat pipeline per question and score citations + abstention."""
+    t_start = time.perf_counter()
+    caches = collect_caches(embedder, searcher, chat)
+    hits0, misses0 = cache_snapshot(caches)
     rows: list[ChatQuestionResult] = []
-    for q in questions:
+    per_q_ms: list[float] = []
+
+    def run_one(qid: str, question: str, doc_ids: list[str], kind: str) -> None:
+        t0 = time.perf_counter()
         hits, top_cosine = retrieve_context(
-            store, embedder, searcher, q.question, k, max_freshness=max_freshness
+            store, embedder, searcher, question, k, max_freshness=max_freshness
         )
         text = answer(
-            q.question,
+            question,
             hits,
             chat,
             min_cosine=min_cosine,
             top_cosine=top_cosine,
             model=model,
         )
+        per_q_ms.append((time.perf_counter() - t0) * 1000.0)
         cited = parse_citations(text)
         ctx_docs = list(dict.fromkeys(h.chunk.doc_id for h in hits))
         cited_docs = [ctx_docs[i - 1] for i in cited if 1 <= i <= len(ctx_docs)]
-        gold = set(q.doc_ids)
-        rec = recall_at_k(ctx_docs, q.doc_ids, k)
+        gold = set(doc_ids)
+        rec = recall_at_k(ctx_docs, doc_ids, k)
         rows.append(
             ChatQuestionResult(
-                id=q.id,
-                kind="positive",
-                question=q.question,
+                id=qid,
+                kind=kind,
+                question=question,
                 answered=not is_abstention(text),
-                gold_in_context=rec,
+                gold_in_context=rec if kind == "positive" else 0.0,
                 gold_cited=any(d in gold for d in cited_docs),
-                cited_doc_ids=cited_docs,
-                recall=rec,
-                reciprocal_rank=mrr(ctx_docs, q.doc_ids),
+                cited_doc_ids=cited_docs if kind == "positive" else [],
+                recall=rec if kind == "positive" else 0.0,
+                reciprocal_rank=mrr(ctx_docs, doc_ids) if kind == "positive" else 0.0,
                 answer_excerpt=text[:200],
             )
         )
+
+    for q in questions:
+        run_one(q.id, q.question, q.doc_ids, "positive")
     if include_negatives:
         for i, nq in enumerate(NEGATIVE_QUESTIONS, start=1):
-            hits, top_cosine = retrieve_context(
-                store, embedder, searcher, nq, k, max_freshness=max_freshness
-            )
-            text = answer(
-                nq,
-                hits,
-                chat,
-                min_cosine=min_cosine,
-                top_cosine=top_cosine,
-                model=model,
-            )
-            rows.append(
-                ChatQuestionResult(
-                    id=f"n{i:03d}",
-                    kind="negative",
-                    question=nq,
-                    answered=not is_abstention(text),
-                    gold_in_context=0.0,
-                    gold_cited=False,
-                    cited_doc_ids=[],
-                    recall=0.0,
-                    reciprocal_rank=0.0,
-                    answer_excerpt=text[:200],
-                )
-            )
+            run_one(f"n{i:03d}", nq, [], "negative")
+
+    wall_s = time.perf_counter() - t_start
+    hits1, misses1 = cache_snapshot(caches)
+    n_ran = len(questions) + (len(NEGATIVE_QUESTIONS) if include_negatives else 0)
+    stats = RunStats.build(
+        wall_s,
+        per_q_ms,
+        # rough input-token estimate: questions + k excerpts of ~1500 chars each
+        est_input_tokens=sum(len(q.question) for q in questions) + n_ran * k * 1500,
+        hits_delta=hits1 - hits0,
+        misses_delta=misses1 - misses0,
+    )
     pos = [r for r in rows if r.kind == "positive"]
     neg = [r for r in rows if r.kind == "negative"]
     n_pos = len(pos) or 1
@@ -191,4 +193,5 @@ def evaluate_chat(
         mean_gold_cited=sum(r.gold_cited for r in pos) / n_pos,
         mean_abstained=sum(not r.answered for r in neg) / n_neg,
         results=rows,
+        stats=stats,
     )

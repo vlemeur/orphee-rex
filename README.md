@@ -88,6 +88,10 @@ off-corpus negatives 8/8 on both sets. Limitations: `gold_cited` is a citation
 proxy (no answer-level faithfulness judge yet); single domain, French; holdout
 n=74.
 
+Metric definitions (LaTeX) in [docs/EVAL.md](docs/EVAL.md) — corpus stats and
+licence in [docs/DATA.md](docs/DATA.md). Every report also carries run metrics
+(latency p50/p95, API calls, cache hit rate, estimated cost).
+
 ## Architecture
 
 <img src="docs/architecture.svg" alt="orphee-rex architecture" width="100%">

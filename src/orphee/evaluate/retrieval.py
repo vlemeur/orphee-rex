@@ -20,6 +20,7 @@ to iterate, only scored once.
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import asdict, dataclass
 from datetime import date
 from pathlib import Path
@@ -27,6 +28,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field, ValidationError
 
 from orphee.embed.client import Embedder
+from orphee.evaluate.stats import RunStats, cache_snapshot, collect_caches
 from orphee.store.base import VectorStore
 from orphee.store.hybrid import HybridSearcher
 
@@ -97,6 +99,7 @@ class RetrievalReport:
     mean_recall_at_k: float
     mean_mrr: float
     results: list[QuestionResult]
+    stats: RunStats | None = None  # latency + API-cost accounting of the run
 
     def save(self, path: Path | str) -> None:
         path = Path(path)
@@ -110,6 +113,7 @@ class RetrievalReport:
             "n_questions": self.n_questions,
             "mean_recall_at_k": self.mean_recall_at_k,
             "mean_mrr": self.mean_mrr,
+            "stats": self.stats.to_dict() if self.stats else None,
             "results": [asdict(r) for r in self.results],
         }
         path.write_text(
@@ -137,14 +141,20 @@ def evaluate_retrieval(
     (near-miss vs semantic failure), at no API cost.
     """
     qs = questions[:limit] if limit is not None else questions
+    t_start = time.perf_counter()
+    caches = collect_caches(embedder, hybrid)
+    hits0, misses0 = cache_snapshot(caches)
     vectors = embedder.embed([q.question for q in qs])
     probe = max(k, rank_probe)
     results: list[QuestionResult] = []
+    per_q_ms: list[float] = []
     for q, vec in zip(qs, vectors, strict=True):
+        t0 = time.perf_counter()
         if hybrid is not None:
             hits = hybrid.search(q.question, vec, probe, max_freshness=max_freshness)
         else:
             hits = store.search(vec, probe, max_freshness=max_freshness)
+        per_q_ms.append((time.perf_counter() - t0) * 1000.0)
         retrieved_all = [h.chunk.doc_id for h in hits]
         gold = set(q.doc_ids)
         ranks = [i + 1 for i, doc in enumerate(retrieved_all) if doc in gold]
@@ -159,6 +169,15 @@ def evaluate_retrieval(
                 gold_best_rank=min(ranks) if ranks else None,
             )
         )
+    wall_s = time.perf_counter() - t_start
+    hits1, misses1 = cache_snapshot(caches)
+    stats = RunStats.build(
+        wall_s,
+        per_q_ms,
+        est_input_tokens=sum(len(q.question) for q in qs),
+        hits_delta=hits1 - hits0,
+        misses_delta=misses1 - misses0,
+    )
     n = len(results)
     return RetrievalReport(
         backend=store.name,
@@ -168,4 +187,5 @@ def evaluate_retrieval(
         mean_recall_at_k=sum(r.recall for r in results) / n if n else 0.0,
         mean_mrr=sum(r.reciprocal_rank for r in results) / n if n else 0.0,
         results=results,
+        stats=stats,
     )

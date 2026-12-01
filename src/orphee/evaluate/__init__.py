@@ -28,6 +28,7 @@ from orphee.evaluate.retrieval import (
     mrr,
     recall_at_k,
 )
+from orphee.evaluate.stats import RunStats, collect_caches, percentile
 
 __all__ = [
     "ChatQuestionResult",
@@ -36,7 +37,9 @@ __all__ = [
     "NEGATIVE_QUESTIONS",
     "QuestionResult",
     "RetrievalReport",
+    "RunStats",
     "anchor_tokens",
+    "collect_caches",
     "evaluate_chat",
     "build_messages",
     "build_topic_messages",
@@ -49,5 +52,6 @@ __all__ = [
     "load_questions",
     "mrr",
     "parse_citations",
+    "percentile",
     "recall_at_k",
 ]
