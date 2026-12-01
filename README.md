@@ -85,9 +85,12 @@ Rerank vs hybrid on dev: MRR +0.091, 95% CI [+0.041, +0.141] — significant
 (`just eval-compare`); recall diff not significant. Chat: gold doc among the
 `[n]` citations 0.66 (medium) vs 0.52 (small) on dev; abstention on the 8
 off-corpus negatives 8/8 on both sets. Answer-level faithfulness is judged by
-an LLM-as-judge (`just eval-judge`, groundedness score vs the cited excerpts —
-see [docs/EVAL.md](docs/EVAL.md)). Limitations: single domain, French; holdout
-n=74; the eval questions are LLM-generated (no hand-written set yet).
+an LLM-as-judge (`just eval-judge`, report in `reports/chat-judge.json`,
+definition in [docs/EVAL.md](docs/EVAL.md)): on dev, groundedness mean
+**0.838**, fully grounded 52%, **hallucinated 0%**; run 48.7 s wall, p50
+747 ms/question, 42 API calls (80% cache hit), est. cost $0.03. Limitations:
+single domain, French; holdout n=74; the eval questions are LLM-generated (no
+hand-written set yet).
 
 Metric definitions (LaTeX) in [docs/EVAL.md](docs/EVAL.md) — corpus stats and
 licence in [docs/DATA.md](docs/DATA.md). Every report also carries run metrics
