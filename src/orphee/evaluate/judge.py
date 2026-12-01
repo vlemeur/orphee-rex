@@ -39,14 +39,20 @@ from orphee.store.hybrid import HybridSearcher
 
 JUDGE_SYSTEM_PROMPT = (
     "Tu es un juge strict d'évaluation de RAG. On te fournit : une question, "
-    "les extraits du contexte numérotés [n], et la réponse d'un assistant qui "
-    "cite des extraits [n]. Tâche : décompose la réponse en affirmations "
-    "factuelles, et pour chacune vérifie si elle est supportée par l'extrait "
-    "cité (ou un autre extrait du contexte). Réponds UNIQUEMENT avec un objet "
-    'JSON : {"score": <nombre entre 0 et 1 = fraction d\'affirmations '
-    'supportées>, "unsupported": [<affirmations non supportées>], '
-    '"verdict": "grounded" si score == 1, "partial" si 0 < score < 1, '
-    '"hallucinated" si score == 0}. Aucun texte hors du JSON.'
+    "les extraits du contexte numérotés [n] (chacun avec une ligne "
+    "« métadonnées: ... » : site, niveau INES, référence INSSN, dates de "
+    "publication/mise à jour), et la réponse d'un assistant qui cite des "
+    "extraits [n]. Tâche : décompose la réponse en affirmations factuelles, "
+    "et pour chacune vérifie si elle est supportée par l'extrait cité (texte "
+    "OU métadonnées) ou un autre extrait du contexte. Réponds UNIQUEMENT "
+    'avec un objet JSON : {"score": <nombre entre 0 et 1 = fraction '
+    'd\'affirmations supportées>, "unsupported": [<affirmations non '
+    'supportées>], "verdict": "grounded" si score == 1, "partial" si 0 < '
+    'score < 1, "hallucinated" si score == 0}. Aucun texte hors du JSON. '
+    "RÈGLE : une phrase négative ou méta du type « non mentionné dans les "
+    "extraits », « l'extrait ne précise pas » N'EST PAS une affirmation "
+    "factuelle — ne la compte ni dans le score ni dans unsupported (c'est un "
+    "comportement sain, pas une hallucination)."
 )
 
 

@@ -18,6 +18,14 @@ from orphee.evaluate.retrieval import EvalQuestion
 from orphee.store.numpy_store import NumpyStore
 
 
+class TestJudgePrompt:
+    def test_prompt_tells_judge_meta_claims_are_neutral(self) -> None:
+        from orphee.evaluate.judge import JUDGE_SYSTEM_PROMPT
+
+        assert "N'EST PAS une affirmation factuelle" in JUDGE_SYSTEM_PROMPT
+        assert "métadonnées" in JUDGE_SYSTEM_PROMPT
+
+
 class TestParseVerdict:
     def test_plain_json(self) -> None:
         v = parse_verdict('{"score": 0.5, "unsupported": ["x"], "verdict": "partial"}')

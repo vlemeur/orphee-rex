@@ -4,9 +4,20 @@
  "n_questions": 58,
  "mean_recall_at_k": 0.92,
  "mean_mrr": 0.835,
- "mean_answered": 0.84,
- "mean_gold_cited": 0.66,
+ "mean_answered": 0.82,
+ "mean_gold_cited": 0.7,
  "mean_abstained": 1.0,
+ "stats": {
+  "wall_s": 307.674,
+  "n": 58,
+  "mean_ms_per_question": 5304.44,
+  "p50_ms_per_question": 2364.6,
+  "p95_ms_per_question": 10188.8,
+  "api_calls": 55,
+  "cache_hits": 116,
+  "cache_hit_rate": 0.6784,
+  "est_cost_usd": 0.02846
+ },
  "results": [
   {
    "id": "q001",
@@ -21,7 +32,7 @@
    ],
    "recall": 1.0,
    "reciprocal_rank": 1.0,
-   "answer_excerpt": "Le 12 octobre 2006, lors de la montée en puissance du réacteur n°1 de la centrale nucléaire de Gravelines après son arrêt annuel pour maintenance et rechargement en combustible, la puissance du cœur d"
+   "answer_excerpt": "Le 12 octobre 2006, lors de la phase de redémarrage du réacteur n° 1 de la centrale nucléaire de Gravelines après son arrêt annuel pour maintenance et rechargement en combustible, la montée en puissan"
   },
   {
    "id": "q002",
@@ -31,17 +42,18 @@
    "gold_in_context": 1.0,
    "gold_cited": true,
    "cited_doc_ids": [
-    "reglage-incorrect-d-une-soupape-du-circuit-secondaire-principal2"
+    "reglage-incorrect-d-une-soupape-du-circuit-secondaire-principal2",
+    "non-respect-de-la-conduite-a-tenir-prevue-par-les-rge-du-reacteur-12"
    ],
    "recall": 1.0,
    "reciprocal_rank": 1.0,
-   "answer_excerpt": "Le niveau de classement INES attribué à cet événement est le **niveau 1** [1]."
+   "answer_excerpt": "Le niveau de classement INES attribué à cet événement est le **niveau 1** [1][2]."
   },
   {
    "id": "q003",
    "kind": "positive",
    "question": "Quelles anomalies liées à la maîtrise du risque incendie, déjà constatées les années précédentes sur d'autres CNPE de la Plaque Centre-Val de Loire, ont été relevées lors de l'inspection inopinée du 9 juillet 2020 au CNPE de Saint-Laurent-des-Eaux (INB n° 100) ?",
-   "answered": true,
+   "answered": false,
    "gold_in_context": 1.0,
    "gold_cited": true,
    "cited_doc_ids": [
@@ -49,7 +61,7 @@
    ],
    "recall": 1.0,
    "reciprocal_rank": 1.0,
-   "answer_excerpt": "Lors de l'inspection inopinée du 9 juillet 2020 au CNPE de Saint-Laurent-des-Eaux, plusieurs anomalies liées à la maîtrise du risque incendie ont été relevées, et certaines avaient déjà été constatées"
+   "answer_excerpt": "L'inspection du 9 juillet 2020 au CNPE de Saint-Laurent-des-Eaux a révélé que **plusieurs anomalies liées à la maîtrise du risque incendie avaient déjà été constatées les années précédentes sur d’autr"
   },
   {
    "id": "q004",
@@ -63,7 +75,7 @@
    ],
    "recall": 1.0,
    "reciprocal_rank": 1.0,
-   "answer_excerpt": "Les thèmes inspectés lors de l'inspection renforcée des 3 et 4 avril 2018 au CNPE de Golfech (INB n°135 et 142) étaient :\n- Prévention des pollutions et maîtrise des nuisances [1]\n- Prélèvements d'eau"
+   "answer_excerpt": "Les thèmes inspectés lors de l'inspection renforcée des 3 et 4 avril 2018 au CNPE de Golfech (INB n° 135 et 142) étaient :\n- **Prévention des pollutions et maîtrise des nuisances** [1]\n- **Gestion des"
   },
   {
    "id": "q005",
@@ -92,7 +104,7 @@
    ],
    "recall": 1.0,
    "reciprocal_rank": 1.0,
-   "answer_excerpt": "Le 11 mars 2021, le CEA de Cadarache a déclaré à l’ASN un **événement significatif** relatif à la réalisation d’une opération de découpe d’un déchet de très faible activité (TFA) par un prestataire do"
+   "answer_excerpt": "Le 11 mars 2021, le CEA de Cadarache a déclaré à l'ASN un **événement significatif** relatif à la réalisation d’une opération de découpe d’un déchet de très faible activité (TFA) par un prestataire do"
   },
   {
    "id": "q007",
@@ -118,7 +130,7 @@
    ],
    "recall": 1.0,
    "reciprocal_rank": 1.0,
-   "answer_excerpt": "Lors de l'inspection ASN **INSSN-LYO-2021-0470** du 7 avril 2021 sur le réacteur 3 de la centrale nucléaire du Tricastin, les équipements ou systèmes contrôlés incluaient :\n\n- **La modification référe"
+   "answer_excerpt": "Lors de l'inspection ASN **INSSN-LYO-2021-0470** du 7 avril 2021 sur le réacteur 3 de la centrale nucléaire du Tricastin, les équipements ou systèmes contrôlés incluent :\n\n- **La modification référenc"
   },
   {
    "id": "q009",
@@ -132,7 +144,7 @@
    ],
    "recall": 1.0,
    "reciprocal_rank": 1.0,
-   "answer_excerpt": "Le site nucléaire français concerné est le **CEA de Cadarache**, plus précisément l'installation **MCMF (Magasin Central des Matières Fissiles)** [1]."
+   "answer_excerpt": "Le site nucléaire français concerné est le **Magasin central des matières fissiles (MCMF) du CEA de Cadarache** [1].\n\nL'événement a été déclaré par le CEA le **14 février 2014** [1]."
   },
   {
    "id": "q010",
@@ -146,7 +158,7 @@
    ],
    "recall": 1.0,
    "reciprocal_rank": 1.0,
-   "answer_excerpt": "Lors de l'inspection du CNPE du Blayais par l'ASN le 10 mars 2015, les mesures examinées concernant la prévention des pollutions et la maîtrise des nuisances incluaient :\n\n- **La prévention des fuites"
+   "answer_excerpt": "Lors de l'inspection du CNPE du Blayais le 10 mars 2015, l'ASN a examiné plusieurs mesures de prévention des pollutions et de maîtrise des nuisances, notamment :\n\n1. **Prévention des fuites de fluides"
   },
   {
    "id": "q011",
@@ -160,7 +172,7 @@
    ],
    "recall": 1.0,
    "reciprocal_rank": 1.0,
-   "answer_excerpt": "La centrale nucléaire concernée n'est pas explicitement nommée dans l'extrait, mais l'événement a été déclaré par **EDF** le 10 novembre 2017 [1].\n\nLa pompe était requise depuis le **30 octobre 2017**"
+   "answer_excerpt": "La centrale nucléaire de **Paluel** a déclaré à l'ASN le 10 novembre 2017 l'indisponibilité tardive d'une pompe du système de contrôle volumétrique et chimique du circuit primaire du réacteur 3 [1].\n\n"
   },
   {
    "id": "q012",
@@ -213,7 +225,7 @@
    ],
    "recall": 1.0,
    "reciprocal_rank": 1.0,
-   "answer_excerpt": "Les deux INB concernés par l'inspection ASN du 10 décembre 2014 sur la gestion des déchets nucléaires et conventionnels sont les **INB n°91 et 141** [1].\n\nLes équipements ou zones visités incluent :\n-"
+   "answer_excerpt": "Les deux INB concernés par l'inspection ASN sur la gestion des déchets nucléaires et conventionnels réalisée le 10 décembre 2014 sur le site de Creys-Malville sont les **INB n°91 et 141** [1].\n\nLors d"
   },
   {
    "id": "q016",
@@ -227,7 +239,7 @@
    ],
    "recall": 1.0,
    "reciprocal_rank": 1.0,
-   "answer_excerpt": "Voici les constats et demandes de l'ASN concernant la maîtrise des risques d'incendie au CNPE de Civaux lors de l'inspection du 4 mai 2023, spécifiquement pour la **sectorisation** et le **plan d'acti"
+   "answer_excerpt": "Voici les constats et demandes de l'ASN concernant la maîtrise des risques d'incendie au CNPE de Civaux lors de l'inspection du 4 mai 2023, en particulier sur la **sectorisation** et le **plan d'actio"
   },
   {
    "id": "q017",
@@ -265,7 +277,7 @@
    "cited_doc_ids": [],
    "recall": 1.0,
    "reciprocal_rank": 1.0,
-   "answer_excerpt": "Les équipements ou systèmes spécifiques inspectés les 15 et 16 mai 2018 au CNPE de Dampierre-en-Burly incluent :\n- L’aéroréfrigérant du réacteur n°2 [6].\n- Le magasin de produits chimiques (P6000) [6]"
+   "answer_excerpt": "Les équipements ou systèmes spécifiques inspectés les 15 et 16 mai 2018 au CNPE de Dampierre-en-Burly incluent :\n- l’aéroréfrigérant du réacteur n°2,\n- le magasin de produits chimiques (P6000),\n- la s"
   },
   {
    "id": "q020",
@@ -294,7 +306,7 @@
    ],
    "recall": 0.0,
    "reciprocal_rank": 0.0,
-   "answer_excerpt": "L'inspection des 30 et 31 mars 2016 sur le site AREVA NP de Romans-sur-Isère a mis en évidence l’absence de contrôle périodique du confinement dynamique d’une boîte à gants du procédé [1]. A la suite "
+   "answer_excerpt": "Les thèmes abordés lors de l'inspection des **30 et 31 mars 2016** sur le site **AREVA NP de Romans-sur-Isère** concernaient le **non-respect d’une exigence de sûreté relative au confinement**, notamm"
   },
   {
    "id": "q022",
@@ -322,7 +334,7 @@
    ],
    "recall": 1.0,
    "reciprocal_rank": 1.0,
-   "answer_excerpt": "Lors de l'inspection du 15 avril 2015, l'ASN a examiné les dispositions mises en place par EDF pour l'élaboration du DMESP de Flamanville 3, en se concentrant notamment sur :\n- **le traitement des équ"
+   "answer_excerpt": "Lors de l'inspection du 15 avril 2015, l'ASN a examiné les dispositions liées à la mise en service partielle de Flamanville 3, notamment :\n- **le traitement des équipements sous pression nucléaire (ES"
   },
   {
    "id": "q024",
@@ -360,7 +372,7 @@
    "cited_doc_ids": [],
    "recall": 1.0,
    "reciprocal_rank": 1.0,
-   "answer_excerpt": "Les équipements ou systèmes spécifiques inspectés par l'ASN lors du contrôle renforcé des 24 et 25 septembre 2024 au CNPE de Golfech, concernant le confinement liquide, incluent :\n\n- **La station de p"
+   "answer_excerpt": "Les équipements ou systèmes spécifiques inspectés par l'ASN lors du contrôle renforcé des 24 et 25 septembre 2024 sur le thème de l'environnement au CNPE de Golfech, en particulier concernant le confi"
   },
   {
    "id": "q027",
@@ -374,7 +386,7 @@
    ],
    "recall": 1.0,
    "reciprocal_rank": 1.0,
-   "answer_excerpt": "Le 4 septembre 2003, l'indisponibilité détectée concernait **une des deux voies de l'ébulliomètre** (système d'instrumentation de la cuve, incluant un circuit de mesure de température doublé) [1].\nCet"
+   "answer_excerpt": "Le 4 septembre 2003, l'indisponibilité détectée sur le réacteur 1 de la centrale nucléaire de Cattenom concernait **une des deux voies de l'ébulliomètre** (système d'instrumentation de la cuve, inclua"
   },
   {
    "id": "q028",
@@ -394,13 +406,15 @@
    "id": "q029",
    "kind": "positive",
    "question": "Quel site nucléaire français a connu un incident le 4 décembre 2001 impliquant deux agents de maintenance ayant ignoré une alarme radiologique dans le hall C023, et quel était le déclencheur de cette alarme ?",
-   "answered": false,
+   "answered": true,
    "gold_in_context": 1.0,
-   "gold_cited": false,
-   "cited_doc_ids": [],
+   "gold_cited": true,
+   "cited_doc_ids": [
+    "non-prise-en-compte-d-une-alarme-radiologique-par-des-agents-charges-de"
+   ],
    "recall": 1.0,
    "reciprocal_rank": 0.5,
-   "answer_excerpt": "Pas trouvé dans les documents fournis."
+   "answer_excerpt": "Le site nucléaire concerné est le **Centre de stockage de l'Aube (CSA)**. Le déclencheur de l'alarme radiologique était la présence de **radon** (radioactivité naturelle) [2]."
   },
   {
    "id": "q030",
@@ -415,7 +429,7 @@
    ],
    "recall": 1.0,
    "reciprocal_rank": 1.0,
-   "answer_excerpt": "L'échauffement du 6 mars 2015 a concerné **la centrale de traitement d’air du soufflage de la ventilation nucléaire**, entraînant un enfumage des **zones arrières des laboratoires, des sous-sols et du"
+   "answer_excerpt": "L'échauffement du 6 mars 2015 a concerné **la centrale de traitement d’air du soufflage de la ventilation nucléaire**, entraînant un enfumage des **zones arrière des laboratoires, des sous-sols et du "
   },
   {
    "id": "q031",
@@ -444,7 +458,7 @@
    ],
    "recall": 1.0,
    "reciprocal_rank": 1.0,
-   "answer_excerpt": "Les bâtiments inspectés le 20 octobre 2015 au CNPE de Chinon sont **les deux bâtiments diesels et le bâtiment électrique voie A de la tranche B2** [1].\n\nLa directive interne vérifiée lors de cette ins"
+   "answer_excerpt": "Les bâtiments inspectés le 20 octobre 2015 étaient **les deux bâtiments diesels et le bâtiment électrique voie A de la tranche B2 de Chinon** [1].\n\nLa directive interne vérifiée lors de cette inspecti"
   },
   {
    "id": "q034",
@@ -473,7 +487,7 @@
    ],
    "recall": 1.0,
    "reciprocal_rank": 1.0,
-   "answer_excerpt": "Voici les constats et demandes de l'ASN concernant la gestion des contrôles et essais périodiques au réacteur Orphée (INB no 101) après l'inspection du 24 mars 2015, extraits des documents fournis :\n\n"
+   "answer_excerpt": "Voici les constats et demandes de l'ASN concernant la gestion des contrôles et essais périodiques au réacteur Orphée (INB no 101) après l'inspection du 24 mars 2015 :\n\n### **Constats principaux :**\n1."
   },
   {
    "id": "q036",
@@ -484,8 +498,8 @@
    "gold_cited": false,
    "cited_doc_ids": [
     "INSSN-MRS-2022-0539",
-    "INSSN-MRS-2019-0790",
-    "INSSN-DOA-2012-0238"
+    "INSSN-DOA-2012-0238",
+    "INSSN-MRS-2019-0790"
    ],
    "recall": 1.0,
    "reciprocal_rank": 1.0,
@@ -503,7 +517,7 @@
    ],
    "recall": 1.0,
    "reciprocal_rank": 0.5,
-   "answer_excerpt": "L'installation nucléaire de base du CEA Cadarache qui a fait l'objet d'une inspection par l'ASN le 14 février 2017 sur le thème des contrôles et essais périodiques est **Eole-Minerve (INB 42-95)** [2]"
+   "answer_excerpt": "L'installation nucléaire de base du CEA Cadarache ayant fait l'objet d'une inspection par l'ASN le 14 février 2017 sur le thème des contrôles et essais périodiques est **Eole-Minerve (INB 42-95)** [2]"
   },
   {
    "id": "q038",
@@ -518,7 +532,7 @@
    ],
    "recall": 1.0,
    "reciprocal_rank": 1.0,
-   "answer_excerpt": "Les trois demandes d'actions correctives issues de l'inspection ASN INSSN-CMX-2021-0960 du 9 décembre 2021 concernant le fournisseur Soulier LPM au Chambon-Feugerolles sont :\n\n1. **Respect des exigenc"
+   "answer_excerpt": "Les trois demandes d'actions correctives issues de l'inspection ASN **INSSN-CMX-2021-0960** du 9 décembre 2021 concernant le fournisseur **Soulier LPM** sont :\n\n1. **Respect des exigences d’EDF relati"
   },
   {
    "id": "q039",
@@ -541,14 +555,15 @@
    "question": "Quels sont les réacteurs de la centrale nucléaire de Chinon B concernés par l'insuffisance de précontrainte ou la rupture des tirants précontraints d'ancrage au génie civil, et à quelle date cette anomalie a-t-elle été publiée par l'ASNR ?",
    "answered": true,
    "gold_in_context": 1.0,
-   "gold_cited": false,
+   "gold_cited": true,
    "cited_doc_ids": [
     "mise-a-jour-de-l-avis-d-information-du-19-aout-2002-sur-l-anomalie-affectant",
-    "erreur-de-conception-affectant-la-resistance-au-seisme-de-certaines"
+    "erreur-de-conception-affectant-la-resistance-au-seisme-de-certaines",
+    "anomalie-affectant-les-tirants-precontraints-d-ancrage-au-genie-civil-des"
    ],
    "recall": 1.0,
    "reciprocal_rank": 1.0,
-   "answer_excerpt": "Le réacteur concerné de la centrale nucléaire de Chinon B est le **réacteur 2** [2][4].\n\nCette anomalie a été publiée par l'ASNR avec une **dernière mise à jour le 03/09/2021** [2][4]."
+   "answer_excerpt": "Le réacteur concerné de la centrale nucléaire de Chinon B est le **réacteur 2** [2][4].\nL'anomalie a été publiée par l'ASNR le **18 août 2002** (date initiale) et mise à jour le **3 septembre 2021** ["
   },
   {
    "id": "q041",
@@ -574,7 +589,7 @@
    ],
    "recall": 1.0,
    "reciprocal_rank": 1.0,
-   "answer_excerpt": "Les points d'amélioration identifiés par l'ASN concernant la gestion des écarts de conformité sur le réacteur n°2 du CNPE du Bugey lors de l'inspection du 18 novembre 2014 sont les suivants :\n\n1. **Tr"
+   "answer_excerpt": "Voici les points d'amélioration identifiés par l'ASN concernant la gestion des écarts de conformité sur le réacteur n°2 du CNPE du Bugey lors de l'inspection du 18 novembre 2014 :\n\n1. **Traçabilité de"
   },
   {
    "id": "q044",
@@ -589,7 +604,7 @@
    ],
    "recall": 1.0,
    "reciprocal_rank": 1.0,
-   "answer_excerpt": "Lors de l'inspection **INSSN-OLS-2021-0762 du 18 janvier 2021**, les inspecteurs ont vérifié par sondage **la réalisation de certains engagements pris notamment à la suite des inspections de l’ASN ou "
+   "answer_excerpt": "Lors de l'inspection INSSN-OLS-2021-0762 du 18 janvier 2021, les inspecteurs ont vérifié par sondage la réalisation de certains engagements pris notamment à la suite des inspections de l’ASN ou des év"
   },
   {
    "id": "q045",
@@ -615,13 +630,13 @@
    "cited_doc_ids": [],
    "recall": 1.0,
    "reciprocal_rank": 0.5,
-   "answer_excerpt": "L'exploitant Orano Cycle a été demandé de procéder à l'évacuation dans les plus brefs délais des touries d'effluents présents dans le local 42 [5]. De plus, il a été demandé d'analyser les dysfonction"
+   "answer_excerpt": "L'exploitant Orano Cycle a été demandé de procéder à l'évacuation dans les plus brefs délais des touries d’effluents présents dans le local 42 [5]. De plus, il a été demandé d'analyser les dysfonction"
   },
   {
    "id": "q047",
    "kind": "positive",
    "question": "Quelles sont les principales observations et demandes de l'ASN concernant les contrôles et essais périodiques (CEP) dans l'atelier NPH de l'INB n°117 de l'établissement Orano Recyclage de La Hague lors de l'inspection du 13 janvier 2021 ?",
-   "answered": true,
+   "answered": false,
    "gold_in_context": 1.0,
    "gold_cited": true,
    "cited_doc_ids": [
@@ -644,7 +659,7 @@
    ],
    "recall": 1.0,
    "reciprocal_rank": 0.5,
-   "answer_excerpt": "Lors de l'arrêt pour simple rechargement (ASR) du réacteur 4 de la centrale nucléaire du Bugey, les équipements ou systèmes spécifiques inspectés incluent :\n\n- **Le chantier de remplacement d’un coude"
+   "answer_excerpt": "Lors de l'arrêt pour simple rechargement (ASR) du réacteur 4 de la centrale nucléaire du Bugey le 31 août 2022, les équipements ou systèmes spécifiques inspectés incluaient :\n\n- **Le chantier de rempl"
   },
   {
    "id": "q049",
@@ -661,7 +676,7 @@
    ],
    "recall": 1.0,
    "reciprocal_rank": 0.5,
-   "answer_excerpt": "La dose d'exposition radiologique subie par l'intervenant a été estimée par la médecine du travail à une valeur **supérieure au quart de la limite réglementaire annuelle admissible** pour les mains (s"
+   "answer_excerpt": "La dose d'exposition radiologique subie par l'intervenant a été estimée par la médecine du travail à une valeur **supérieure au quart de la limite réglementaire annuelle admissible** pour les mains (5"
   },
   {
    "id": "q050",
@@ -705,7 +720,7 @@
    ],
    "recall": 1.0,
    "reciprocal_rank": 1.0,
-   "answer_excerpt": "La centrale nucléaire concernée est celle de **Cruas**, où le réacteur n° 1 a fonctionné sans ligne de borication pendant 8 heures le 13 novembre 2011 en raison d'une procédure inadaptée, entraînant u"
+   "answer_excerpt": "La centrale nucléaire de **Cruas-Meysse** a connu une indisponibilité de la fonction borication pendant 8 heures sur le réacteur n°1 le 13 novembre 2011 en raison d'une procédure inadaptée, entraînant"
   },
   {
    "id": "n001",

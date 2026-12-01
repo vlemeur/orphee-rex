@@ -77,12 +77,19 @@ class ChatCompleter(Protocol):
 def build_context(
     hits: list[ScoredChunk], max_chars: int = MAX_CONTEXT_CHARS_PER_DOC
 ) -> str:
-    """Numbered excerpts: ``[n] title — url\\n text`` (text truncated)."""
+    """Numbered excerpts: ``[n] title — url``, a metadata line (structured
+    anchors + publication/update dates, so claims about site / INES level /
+    INSSN reference / update dates are checkable against the context), then
+    the (truncated) text."""
     parts = []
     for n, hit in enumerate(hits, start=1):
         c = hit.chunk
         text = c.text if len(c.text) <= max_chars else c.text[: max_chars - 1] + "…"
-        parts.append(f"[{n}] {c.title} — {c.url}\n{text}")
+        dates = f"publié le {c.published}"
+        if c.max_freshness != c.published:
+            dates += f", màj le {c.max_freshness}"
+        meta = f"{c.anchors} | {dates}" if c.anchors else dates
+        parts.append(f"[{n}] {c.title} — {c.url}\nmétadonnées: {meta}\n{text}")
     return "\n\n".join(parts)
 
 

@@ -32,7 +32,11 @@ Chat-level metrics (on top of recall@k/MRR of the context):
 $$\mathrm{groundedness} = \frac{\#\text{claims supported by the cited excerpts}}{\#\text{factual claims}}$$
 
   with verdict `grounded` ($=1$), `partial`, or `hallucinated` ($=0$).
-  Abstentions are not judged (nothing claimed $\Rightarrow$ score 1).
+  Abstentions are not judged (nothing claimed $\Rightarrow$ score 1). Each
+  context excerpt carries a `métadonnées:` line (site, INES level, INSSN
+  reference, publication/update dates), which the judge may use; meta/negative
+  statements (« not mentioned in the excerpts ») are NOT counted as factual
+  claims — they are healthy abstention behavior, not hallucinations.
 - **abstained** (negatives) — on off-corpus questions, the correct behavior is
   to abstain; we report the abstention rate over the 8 fixed negatives.
 
