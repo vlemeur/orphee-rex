@@ -9,6 +9,15 @@ from orphee.evaluate.chat_eval import (
     evaluate_chat,
     parse_citations,
 )
+from orphee.evaluate.judge import (
+    Judge,
+    JudgeReport,
+    JudgeResult,
+    JudgeVerdict,
+    MistralJudge,
+    evaluate_judged,
+    parse_verdict,
+)
 from orphee.evaluate.questions import (
     anchor_tokens,
     build_messages,
@@ -34,6 +43,11 @@ __all__ = [
     "ChatQuestionResult",
     "ChatReport",
     "EvalQuestion",
+    "Judge",
+    "JudgeReport",
+    "JudgeResult",
+    "JudgeVerdict",
+    "MistralJudge",
     "NEGATIVE_QUESTIONS",
     "QuestionResult",
     "RetrievalReport",
@@ -41,6 +55,8 @@ __all__ = [
     "anchor_tokens",
     "collect_caches",
     "evaluate_chat",
+    "evaluate_judged",
+    "parse_verdict",
     "build_messages",
     "build_topic_messages",
     "cluster_docs_by_keyword",

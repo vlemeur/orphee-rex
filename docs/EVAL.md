@@ -25,7 +25,14 @@ Chat-level metrics (on top of recall@k/MRR of the context):
 
 - **answered** — the answer is not an abstention;
 - **gold_cited** — at least one gold document appears among the answer's `[n]`
-  citations (a citation proxy, not an answer-level faithfulness judge);
+  citations (a citation proxy);
+- **groundedness** (LLM-as-judge, `just eval-judge`) — a judge LLM decomposes
+  the answer into factual claims and checks each against the cited excerpts:
+
+$$\mathrm{groundedness} = \frac{\#\text{claims supported by the cited excerpts}}{\#\text{factual claims}}$$
+
+  with verdict `grounded` ($=1$), `partial`, or `hallucinated` ($=0$).
+  Abstentions are not judged (nothing claimed $\Rightarrow$ score 1).
 - **abstained** (negatives) — on off-corpus questions, the correct behavior is
   to abstain; we report the abstention rate over the 8 fixed negatives.
 

@@ -76,6 +76,8 @@ publish-reports:
     cp results/eval/retrieval.json results/eval/hybrid.json results/eval/rerank.json \
        results/eval/chat.json results/eval/chat-medium.json \
        results/eval/holdout-retrieval.json results/eval/holdout-chat.json reports/
+    # optional: present only after `just eval-judge` has run
+    -cp results/eval/chat-judge.json reports/ 2>/dev/null || true
 
 # Chunk the interim JSONL into embeddable chunks (offline: boilerplate cleaned).
 # Sized in chars: 2000 chars ≈ 500 tokens.
@@ -167,3 +169,10 @@ eval-compare a b:
 # e.g. just eval-chat --k 8 --cutoff 2024-12-31 --limit 50
 eval-chat *args:
     uv run --locked python scripts/eval_chat.py {{args}}
+
+# LLM-as-judge faithfulness eval: re-runs the (disk-cached) chat pipeline, then
+# a judge LLM scores each answer's groundedness against the cited excerpts
+# (one cached judge call per answer). Report -> results/eval/chat-judge.json
+# e.g. just eval-judge --k 8 --cutoff 2024-12-31 --limit 50
+eval-judge *args:
+    uv run --locked python scripts/eval_judge.py {{args}}
