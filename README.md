@@ -170,3 +170,11 @@ Full-history runs take hours at the robots.txt Crawl-delay (10 s) — resumable
 ---
 
 Corpus stats and licence in [docs/DATA.md](docs/DATA.md).
+
+## Limitations
+
+- **Single domain**: French nuclear O&M only; not tested on other domains
+- **Holdout size**: n=74 (2025-2026 docs) — small for statistical power
+- **Eval questions**: LLM-generated (no hand-written gold set)
+- **Cost**: ~$0.03 per eval-judge run (cached after first run)
+- **Latency**: p95 1.2s/question (API-backed); offline demo is instant
