@@ -1,0 +1,9 @@
+# Demo corpus manifest: one line per synthetic document.
+# Columns (tab-separated): source	url	file	kind   (kind: html | pdf)
+# "pdf" files are plain-text line lists rendered to a one-page PDF on the fly
+# (see orphee.synthpdf) so the real PDF parser runs in the demo.
+# The urls use the real ASNR path prefixes so ingest filtering is exercised.
+incident_notices	https://reglementation-controle.asnr.fr/controle/actualites-du-controle/installations-nucleaires/avis-d-incident-des-installations-nucleaires/evenement-significatif-systeme-ede-gravelines-2023	raw/incident_notices/evenement-ede-gravelines.html	html
+incident_notices	https://reglementation-controle.asnr.fr/controle/actualites-du-controle/installations-nucleaires/avis-d-incident-des-installations-nucleaires/evenement-niveau-2-systeme-rra-dampierre-2024	raw/incident_notices/evenement-rra-dampierre.html	html
+reactor_outages	https://reglementation-controle.asnr.fr/controle/actualites-du-controle/installations-nucleaires/arret-de-reacteurs-de-centrales-nucleaires/arret-pour-visite-partielle-du-reacteur-1-de-gravelines-2024	raw/reactor_outages/arret-gravelines-r1.html	html
+inspection_letters_inb	https://reglementation-controle.asnr.fr/content/download/88421/download_file/INSSN-CAE-2025-0257.pdf	raw/inspection_letters_inb/INSSN-CAE-2025-0257.txt	pdf

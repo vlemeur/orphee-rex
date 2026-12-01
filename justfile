@@ -60,6 +60,23 @@ ingest *args:
 diagram:
     uv run --locked python scripts/make_diagram.py
 
+# Fully offline end-to-end demo on the committed mini-corpus (examples/demo/):
+# raw cache -> ingest -> chunk -> embeddings -> store -> hybrid retrieve ->
+# cited chat -> mini eval. No network, no API key — runs on a fresh clone.
+# Backends are deterministic (hash embedder + template chat).
+# e.g. just demo   ·   just demo --k 5 --out-dir data/demo
+demo *args:
+    uv run --locked python scripts/demo.py {{args}}
+
+# Copy the aggregated eval reports into reports/ (committed, so the README
+# numbers are verifiable from a clone). The sealed holdout questions
+# (results/eval/holdout.jsonl) and the question set are NEVER copied.
+publish-reports:
+    mkdir -p reports
+    cp results/eval/retrieval.json results/eval/hybrid.json results/eval/rerank.json \
+       results/eval/chat.json results/eval/chat-medium.json \
+       results/eval/holdout-retrieval.json results/eval/holdout-chat.json reports/
+
 # Chunk the interim JSONL into embeddable chunks (offline: boilerplate cleaned).
 # Sized in chars: 2000 chars ≈ 500 tokens.
 # e.g. just chunk --max-chars 1200 --overlap-chars 240

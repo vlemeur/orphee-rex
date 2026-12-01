@@ -12,6 +12,45 @@ next — chat and embeddings on the Mistral API (mistral-embed). Budget: 0 EUR
 out of pocket: every API call is cached on disk by payload hash, and the Vibe
 Pro subscription covers the API usage with its monthly credit.
 
+## Quickstart — offline demo in 5 minutes, no API key
+
+Prerequisites: `uv` and `just`; Python 3.14 is pinned in `.python-version` (uv
+installs it). A `MISTRAL_API_KEY` in `.env` (copy `.env.example`) is only needed
+for the API-backed pipeline in [Run](#run); `docker` only for `just ui`.
+
+```bash
+just setup   # uv sync --locked + install prek hooks
+just demo    # full pipeline on a tiny committed ASNR-like corpus
+             # (examples/demo/): raw cache -> ingest (HTML+PDF) -> chunk ->
+             # embed -> numpy store -> hybrid RRF -> cited chat -> mini eval.
+             # No network, no API key, ~2 s.
+```
+
+Real (abridged) output:
+
+```text
+$ just demo
+ingest incident_notices: 2/2 parsed
+ingest reactor_outages: 1/1 parsed
+ingest inspection_letters_inb: 1/1 parsed
+chunk: 4 docs -> 4 chunks (2000/400 chars)
+store: numpy, 4 chunks, dim=1024 -> data/demo/processed/
+retrieval eval: n=4 k=5 recall@5=1.000 MRR=1.000
+chat eval: n=12 answered=1.000 gold_cited=1.000 abstained(neg)=1.000
+
+Q: Quel événement a touché le système EDE de la centrale de Gravelines en 2023 ?
+D'après [1] et [3] :
+- [1] « Événement significatif sur le système EDE de la centrale de Gravelines » :
+  Le 12 mars 2023, l'exploitant de la centrale nucléaire de Gravelines a déclaré…
+- [3] « Arrêt pour visite partielle du réacteur 1 de la centrale de Gravelines » :
+  Le réacteur 1 … a été arrêté le 20 avril 2024 …
+```
+
+The demo backends are deterministic (hash embedder + extractive template chat,
+`src/orphee/embed/local.py`, `src/orphee/demo.py`) so a fresh clone and CI run
+them as-is. The API-backed equivalents (`just embed`, `just chat` below) use
+mistral-embed + a Mistral chat model, every call disk-cached.
+
 ## Architecture
 
 <img src="docs/architecture.svg" alt="orphee-rex architecture" width="100%">
@@ -23,7 +62,10 @@ it renders identically in a browser, on GitHub, or exported to PNG.
 
 ## Results
 
-Reports in `results/eval/`, reproduced with `just eval-retrieval` / `just eval-chat`
+Aggregated reports are committed in [`reports/`](reports/) — copied verbatim
+from `results/eval/` by `just publish-reports`, so the numbers below are
+verifiable from a clone (the sealed holdout questions, `results/eval/holdout.jsonl`,
+are never committed). Reproduced with `just eval-retrieval` / `just eval-chat`
 (all API calls disk-cached). Dev set = questions on docs with `max_freshness <=
 2024-12-31`; holdout = questions on 2025–2026 docs only, sealed and scored once.
 
@@ -78,6 +120,7 @@ judge yet; single domain (public ASNR data, French); holdout n=74.
 ```bash
 just setup               # uv sync --locked + install prek hooks
 just all                 # lint + type-check + tests + prek — the single gate
+just demo                # offline end-to-end demo on examples/demo (no key, no network) — see Quickstart
 just scrape --limit 50   # smoke: all sources, 50 docs each, into the raw cache (network)
 just scrape --source inspection_letters_inb --max-pages 3 --limit 30  # one source only
 just ingest              # raw cache -> parsed JSONL (offline), all sources
