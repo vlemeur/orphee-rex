@@ -1,12 +1,17 @@
 """Build the retrieval eval question set from interim docs (Mistral API, cached).
 
-Two question kinds, both self-contained (anchored) and checked
-deterministically, with one strict retry before skipping:
+Question kinds, all self-contained (anchored) and checked deterministically,
+with one strict retry before skipping:
 - single-doc factoid questions (--n): one question per sampled doc, gold =
   that doc (measures "can we retrieve the right source for a citation");
 - multi-doc topic questions (--topics): docs clustered by salient title
   keyword, gold = the whole cluster (measures coverage: recall@k with
-  |R| > 1).
+  |R| > 1);
+- enumeration questions (--enum): built FROM THE DOCUMENTS' METADATA — docs
+  grouped by (source, publication year, INES level, site), gold = the exact
+  filtered set; the generated question is verified DETERMINISTICALLY (its
+  parsed filters must reproduce exactly the gold set), which replaces the
+  hand review per question.
 
 Only docs with max_freshness inside [--min-freshness, --cutoff] are eligible
 (anti-leakage; pass --min-freshness 2025-01-01 with a later --cutoff to build
@@ -16,6 +21,8 @@ Review the questions by hand before evaluating.
 Examples:
     uv run python scripts/make_questions.py --n 40 --cutoff 2024-12-31
     uv run python scripts/make_questions.py --n 40 --topics 20 --cutoff 2024-12-31
+    uv run python scripts/make_questions.py --enum 12 --cutoff 2024-12-31 \
+        --out results/eval/enum-questions.jsonl
     uv run python scripts/make_questions.py --n 60 --topics 15 \
         --min-freshness 2025-01-01 --cutoff 2026-12-31 --out results/eval/holdout.jsonl
 """
@@ -35,13 +42,22 @@ from orphee.data.chunk import iter_documents
 from orphee.embed import MistralChat
 from orphee.env import load_env
 from orphee.evaluate.questions import (
+    build_enum_messages,
     build_messages,
     build_topic_messages,
     cluster_docs_by_keyword,
+    describe_enum_criteria,
     eligible_documents,
     extract_question,
     has_anchor,
     has_topic_anchor,
+)
+from orphee.router import (
+    QueryFilters,
+    known_sites,
+    matches_filters,
+    parse_filters,
+    site_aliases,
 )
 
 
@@ -68,6 +84,14 @@ def main() -> None:
     parser.add_argument("--n", type=int, default=40, help="single-doc questions")
     parser.add_argument(
         "--topics", type=int, default=0, help="multi-doc topic questions"
+    )
+    parser.add_argument(
+        "--enum",
+        type=int,
+        default=0,
+        help="enumeration questions generated from document metadata "
+        "(source, year, INES level, site); gold = the exact filtered set, "
+        "verified deterministically against the parsed filters",
     )
     parser.add_argument(
         "--max-gold", type=int, default=8, help="max docs per topic question"
@@ -161,6 +185,72 @@ def main() -> None:
                     print(f"  [t{j:03d}] skipped ({keyword}): {answer[:100]!r}")
                     continue
                 emit(out, f"t{j:03d}", question, [d.id for d in members])
+                written += 1
+
+        # enumeration questions: groups of docs sharing metadata filters; the
+        # gold set IS the filter predicate's result over the eligible docs
+        # (self-consistent by construction), 2..max_gold docs per question
+        if args.enum > 0:
+            sites = known_sites(getattr(d, "site", None) for d in docs)
+            groups: dict[tuple, QueryFilters] = {}
+            for d in docs:
+                key = (
+                    d.source,
+                    d.published.year,
+                    getattr(d, "ines_level", None),
+                    getattr(d, "site", None),
+                )
+                groups.setdefault(key, None)
+            candidates = []
+            for key in groups:
+                source, year, ines_level, site = key
+                aliases = site_aliases(site)
+                alias = min(aliases, key=len) if aliases else None
+                filters0 = QueryFilters(
+                    years=frozenset({year}),
+                    site=alias,
+                    ines_level=ines_level,
+                    sources=frozenset({source}),
+                )
+                gold = [d for d in docs if matches_filters(d, filters0)]
+                if 2 <= len(gold) <= args.max_gold:
+                    candidates.append((key, gold))
+            rng.shuffle(candidates)
+            for j, (key, members) in enumerate(candidates[: args.enum], start=1):
+                source, year, ines_level, site = key
+                criteria = describe_enum_criteria(
+                    source=source, year=year, ines_level=ines_level, site=site
+                )
+                gold_ids = {d.id for d in members}
+
+                def verified(q: str, gold: set = gold_ids) -> bool:
+                    """The parsed filters must reproduce EXACTLY the gold set
+                    over the eligible docs (deterministic check, no LLM)."""
+                    filters = parse_filters(q, sites=sites)
+                    matched = {d.id for d in docs if matches_filters(d, filters)}
+                    return bool(filters.has_anchor()) and matched == gold
+
+                try:
+                    question, answer, calls = _ask_anchored(
+                        chat,
+                        lambda strict, c=criteria, m=members: build_enum_messages(
+                            c, m, strict=strict
+                        ),
+                        verified,
+                    )
+                except Exception as exc:
+                    errors += 1
+                    print(f"  [e{j:03d}] chat error ({criteria}): {exc}")
+                    continue
+                retried += calls - 1
+                if question is None:
+                    skipped += 1
+                    print(
+                        f"  [e{j:03d}] skipped, filters not reproducible "
+                        f"({criteria}): {answer[:120]!r}"
+                    )
+                    continue
+                emit(out, f"e{j:03d}", question, sorted(gold_ids))
                 written += 1
 
     print(

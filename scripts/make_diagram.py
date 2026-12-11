@@ -31,12 +31,16 @@ LAYERS = {
     "chunks": ("#fffde7", "#ffee58"),
     "embed": ("#f3e5f5", "#ba68c8"),
     "store": ("#e8f5e9", "#81c784"),
+    "router": ("#e8eaf6", "#7986cb"),
     "serve": ("#fce4ec", "#f06292"),
+    "structured": ("#e0f2f1", "#4db6ac"),
     "side": ("#efebe9", "#a1887f"),
 }
 
 # ------------------------------------------------------------------ graph ---
 # (col, row, layer, title, [tech lines])
+# Serving side (rows 1-2): query -> intent router -> two branches
+# (semantic RRF chain / structured metadata filters) -> cited chat [n].
 NODES = [
     (
         0,
@@ -120,22 +124,34 @@ NODES = [
     (
         2,
         1,
-        "serve",
-        "Serving",
+        "router",
+        "Intent router",
         [
-            "retrieve: RRF (reciprocal rank",
-            "fusion), vec top-1000 + lexical",
-            "anchors x3 / title x2 / body x2",
-            "eval: retrieval + chat (citations)",
-            "rerank top-100: LLM listwise (opt.)",
-            "chat: cited answers [n] (mistral-small)",
-            "scripts/retrieve.py, eval_retrieval.py",
+            "deterministic rules, offline",
+            "enumeration -> metadata filters",
+            "other -> semantic chain",
+            "doubt -> semantic (never an error)",
+            "scripts/chat.py - --no-route (A/B)",
         ],
         ["python"],
     ),
     (
         3,
         1,
+        "serve",
+        "Semantic path",
+        [
+            "retrieve: RRF (reciprocal rank",
+            "fusion), vec top-1000 + lexical",
+            "anchors x3 / title x2 / body x2",
+            "rerank top-100: LLM listwise (opt.)",
+            "scripts/retrieve.py, eval_retrieval.py",
+        ],
+        ["python"],
+    ),
+    (
+        0,
+        2,
         "side",
         "Mistral API + caches",
         [
@@ -144,6 +160,33 @@ NODES = [
             "results/cache/mistral/<sha256>.json",
             "payload hash -> 0 EUR re-runs",
             "results/eval/ questions + holdout",
+        ],
+        ["mistralai"],
+    ),
+    (
+        2,
+        2,
+        "structured",
+        "Structured path",
+        [
+            "exact metadata filters",
+            "year, site, INES, type, INSSN ref",
+            "date desc sort, cap k, no embed",
+            "max_freshness <= cutoff (anti-leak)",
+        ],
+        [],
+    ),
+    (
+        3,
+        2,
+        "serve",
+        "Cited chat [n]",
+        [
+            "both paths converge here",
+            "cited answer [n] (mistral, cached)",
+            "abstain if cosine < 0.75",
+            "(semantic path only)",
+            "scripts/chat.py - eval_chat.py",
         ],
         ["mistralai"],
     ),
@@ -157,7 +200,12 @@ EDGES = [
     (3, 4, "chunk_embed_text"),  # snake: row 0 col 3 -> row 1 col 0
     (4, 5, None),
     (5, 6, None),
-    (4, 7, "API calls, disk-cached"),
+    (6, 7, None),  # router -> semantic branch
+    (6, 9, None),  # router -> structured branch
+    (7, 10, None),  # semantic -> chat
+    (9, 10, None),  # structured -> chat
+    (4, 8, "API calls, disk-cached"),
+    (10, 8, "chat, disk-cached"),
 ]
 
 BOTTOM = [
@@ -183,12 +231,12 @@ BOTTOM = [
 
 # ----------------------------------------------------------------- layout ---
 LOGOS_DIR = Path(__file__).resolve().parent.parent / "docs" / "logos"
-W, H = 1480, 780
+W, H = 1480, 980
 COL_X = [40, 400, 760, 1120]
 COL_W = 320
-ROW_Y = [170, 400]
+ROW_Y = [170, 390, 610]
 NODE_H = 150
-BOTTOM_Y = 620
+BOTTOM_Y = 840
 BOTTOM_W = 700
 
 
@@ -293,25 +341,26 @@ def render() -> str:
     )
     p.append(
         f'<text x="40" y="76" font-size="12.5" fill="{MUTED}">'
-        "source-cited RAG over public ASNR data — data flows left to right, "
-        "top row then bottom row</text>"
+        "source-cited RAG over public ASNR data — ingest top row; serving: "
+        "query -> intent router -> semantic (RRF) or structured (metadata "
+        "filters) -> cited chat [n]</text>"
     )
 
-    # column headers (row 0 above the top row, row 1 above the bottom row)
-    headers0 = ["Ingestion", "Raw", "Interim", "Chunks"]
-    headers1 = ["Embed", "Store", "Serve", "External"]
-    for c, htxt in enumerate(headers0):
-        p.append(
-            f'<text x="{COL_X[c]}" y="{ROW_Y[0] - 40}" font-size="11" '
-            f'font-weight="700" letter-spacing="2.5" fill="{MUTED}">'
-            f"{htxt.upper()}</text>"
-        )
-    for c, htxt in enumerate(headers1):
-        p.append(
-            f'<text x="{COL_X[c]}" y="{ROW_Y[1] - 12}" font-size="11" '
-            f'font-weight="700" letter-spacing="2.5" fill="{MUTED}">'
-            f"{htxt.upper()}</text>"
-        )
+    # column headers (one per row, above it)
+    headers = [
+        ["Ingestion", "Raw", "Interim", "Chunks"],
+        ["Embed", "Store", "Route", "Semantic"],
+        ["External", "", "Structured", "Chat"],
+    ]
+    for r, row_headers in enumerate(headers):
+        for c, htxt in enumerate(row_headers):
+            if not htxt:
+                continue
+            p.append(
+                f'<text x="{COL_X[c]}" y="{ROW_Y[r] - 12}" font-size="11" '
+                f'font-weight="700" letter-spacing="2.5" fill="{MUTED}">'
+                f"{htxt.upper()}</text>"
+            )
 
     # edges (under nodes)
     for i, j, label in EDGES:

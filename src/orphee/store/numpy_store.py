@@ -9,7 +9,7 @@ query is a single ~100k-dim dot product (~ms, ~400 MB RAM).
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from datetime import date
 from pathlib import Path
 
@@ -78,6 +78,9 @@ class NumpyStore:
 
     def count(self) -> int:
         return len(self._chunks)
+
+    def iter_chunks(self) -> Iterator[Chunk]:
+        return iter(self._chunks)
 
     def upsert(
         self, chunks: Sequence[Chunk], vectors: np.ndarray, batch_size: int = 256

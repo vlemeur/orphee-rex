@@ -5,11 +5,18 @@ step) or qdrant (embedded local collection built by `just store-build`).
 The query embedding goes through the payload-hash disk cache, so repeated
 queries never re-call the API. --max-freshness enforces the anti-leakage
 cutoff (chunks newer than the date are excluded before scoring).
+
+The intent router (deterministic, no API) runs first: enumeration queries
+(quantifier + metadata anchor) take the structured path — exact metadata
+filters, date-sorted, no embedding call; all others take the semantic path
+below. --no-route disables the router (A/B comparison).
 Examples:
     uv run python scripts/retrieve.py "incident sur le système EDE en 2021" --k 5
     uv run python scripts/retrieve.py "..." --backend qdrant --k 8 --json
     uv run python scripts/retrieve.py "..." --max-freshness 2024-12-31 \
         --source asnr-incident-notice
+    uv run python scripts/retrieve.py "Quels incidents INES de niveau 2 en 2023 ?"
+    uv run python scripts/retrieve.py "..." --no-route
 """
 
 from __future__ import annotations
@@ -21,6 +28,7 @@ from datetime import date
 
 from orphee.embed import make_embedder
 from orphee.env import load_env
+from orphee.router import known_sites, route_query
 from orphee.store import HybridSearcher, open_store
 from orphee.store.qdrant_store import DEFAULT_COLLECTION, DEFAULT_STORE_DIR
 
@@ -77,6 +85,11 @@ def main() -> None:
     parser.add_argument("--rerank-backend", choices=["llm", "api"], default="llm")
     parser.add_argument("--rerank-pool", type=int, default=100)
     parser.add_argument("--json", action="store_true", help="print results as JSONL")
+    parser.add_argument(
+        "--no-route",
+        action="store_true",
+        help="disable the intent router: always use the semantic search (A/B)",
+    )
     args = parser.parse_args()
     load_env()  # .env at project root, if present
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
@@ -94,43 +107,60 @@ def main() -> None:
         collection=args.collection,
         url=args.url,
     )
-    query_vec = embedder.embed([args.query])[0]
-    if args.hybrid:
-        from orphee.pipeline.rerank import make_reranker
-
-        searcher = HybridSearcher(
-            store,
-            candidates=args.candidates,
-            rrf_k=args.rrf_k,
-            reranker=(
-                make_reranker(backend=args.rerank_backend) if args.rerank else None
-            ),
-            rerank_pool=args.rerank_pool,
-        )
-        results = searcher.search(
+    route_label = "off"
+    results = None
+    if not args.no_route:
+        sites = known_sites(c.site for c in store.iter_chunks())
+        routed, struct_hits = route_query(
             args.query,
-            query_vec,
-            args.k,
+            store,
+            sites=sites,
+            k=args.k,
             max_freshness=args.max_freshness,
             sources=args.source,
         )
-    else:
-        results = store.search(
-            query_vec, args.k, max_freshness=args.max_freshness, sources=args.source
-        )
+        route_label = routed.intent.value
+        if struct_hits is not None:
+            results = struct_hits  # structured path: no query embedding needed
+    if results is None:
+        query_vec = embedder.embed([args.query])[0]
+        if args.hybrid:
+            from orphee.pipeline.rerank import make_reranker
+
+            searcher = HybridSearcher(
+                store,
+                candidates=args.candidates,
+                rrf_k=args.rrf_k,
+                reranker=(
+                    make_reranker(backend=args.rerank_backend) if args.rerank else None
+                ),
+                rerank_pool=args.rerank_pool,
+            )
+            results = searcher.search(
+                args.query,
+                query_vec,
+                args.k,
+                max_freshness=args.max_freshness,
+                sources=args.source,
+            )
+        else:
+            results = store.search(
+                query_vec, args.k, max_freshness=args.max_freshness, sources=args.source
+            )
 
     if args.json:
         for rank, hit in enumerate(results, start=1):
             record = {
                 "rank": rank,
                 "score": hit.score,
+                "route": route_label,
                 **hit.chunk.model_dump(mode="json"),
             }
             print(json.dumps(record, ensure_ascii=False))
         return
     print(
         f"store={store.name} dim={store.dim} count={store.count()} "
-        f"k={args.k} query={args.query!r}"
+        f"route={route_label} k={args.k} query={args.query!r}"
     )
     for rank, hit in enumerate(results, start=1):
         c = hit.chunk

@@ -1,5 +1,6 @@
 """Evaluation: retrieval recall@k/MRR (retrieval.py), chat citations +
-abstention (chat_eval.py), question-set generation helpers (questions.py).
+abstention (chat_eval.py), set-level enumeration metrics (enumeration.py),
+question-set generation helpers (questions.py).
 Strict typing on this module (AGENTS.md)."""
 
 from orphee.evaluate.chat_eval import (
@@ -8,6 +9,12 @@ from orphee.evaluate.chat_eval import (
     ChatReport,
     evaluate_chat,
     parse_citations,
+)
+from orphee.evaluate.enumeration import (
+    EnumQuestionResult,
+    EnumReport,
+    evaluate_enumeration,
+    set_precision_at_k,
 )
 from orphee.evaluate.judge import (
     Judge,
@@ -42,6 +49,8 @@ from orphee.evaluate.stats import RunStats, collect_caches, percentile
 __all__ = [
     "ChatQuestionResult",
     "ChatReport",
+    "EnumQuestionResult",
+    "EnumReport",
     "EvalQuestion",
     "Judge",
     "JudgeReport",
@@ -55,6 +64,7 @@ __all__ = [
     "anchor_tokens",
     "collect_caches",
     "evaluate_chat",
+    "evaluate_enumeration",
     "evaluate_judged",
     "parse_verdict",
     "build_messages",
@@ -70,4 +80,5 @@ __all__ = [
     "parse_citations",
     "percentile",
     "recall_at_k",
+    "set_precision_at_k",
 ]

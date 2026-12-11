@@ -1,6 +1,6 @@
 [project]
 name = "orphee-rex"
-version = "0.1.0"
+version = "0.2.0"
 description = "Source-cited RAG over public ASNR data (incident notices, inspection reports, annual reports) on the Mistral stack — cited answers plus a rigorous eval benchmark"
 readme = "README.md"
 authors = [

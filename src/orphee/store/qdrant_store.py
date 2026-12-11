@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -103,6 +103,24 @@ class QdrantStore:
 
     def count(self) -> int:
         return int(self.client.count(collection_name=self.collection).count)
+
+    def iter_chunks(self) -> Iterator[Chunk]:
+        """Scroll every point (payload only) — the metadata-filter path."""
+        offset: str | int | None = None
+        while True:
+            records, offset = self.client.scroll(
+                collection_name=self.collection,
+                limit=256,
+                offset=offset,
+                with_payload=True,
+                with_vectors=False,
+            )
+            for record in records:
+                payload = dict(record.payload or {})
+                payload.pop(FRESHNESS_ORD_KEY, None)
+                yield Chunk.model_validate(payload)
+            if offset is None:
+                return
 
     def upsert(
         self,

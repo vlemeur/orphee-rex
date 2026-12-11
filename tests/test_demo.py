@@ -72,6 +72,14 @@ def test_run_demo_end_to_end(tmp_path: Path) -> None:
         assert parse_citations(text), question
         assert top_cosine > 0.0
 
+    # the intent router sends the enumeration demo query to the structured path,
+    # which returns exactly the one INES-2 incident of 2024 in the mini-corpus
+    query, intent, n_hits, doc_ids = result.routed
+    assert intent == "structured"
+    assert query == "Quels incidents INES de niveau 2 en 2024 ?"
+    assert n_hits == 1
+    assert doc_ids == ["evenement-niveau-2-systeme-rra-dampierre-2024"]
+
 
 def test_demo_chat_abstains_off_corpus() -> None:
     chunk = Chunk(

@@ -48,6 +48,7 @@ from orphee.evaluate.retrieval import (
 from orphee.net.http import cache_key
 from orphee.pipeline.chat import ChatCompleter, answer, retrieve_context
 from orphee.pipeline.textutil import DEFAULT_STOPWORDS, NUCLEAR_GENERIC, tokens
+from orphee.router import Intent, known_sites, route_query
 from orphee.store.base import VectorStore
 from orphee.store.hybrid import HybridSearcher
 from orphee.store.numpy_store import NumpyStore
@@ -55,6 +56,10 @@ from orphee.store.numpy_store import NumpyStore
 DEMO_ROOT = Path(__file__).resolve().parents[3] / "examples" / "demo"
 DEMO_URLS_TSV = DEMO_ROOT / "urls.tsv"
 DEMO_QUESTIONS = DEMO_ROOT / "questions.jsonl"
+# Enumeration query routed by the intent router to the structured path: the
+# mini-corpus holds exactly one INES-2 incident published in 2024 (RRA
+# Dampierre), so the structured path must return exactly that document.
+ROUTER_DEMO_QUERY = "Quels incidents INES de niveau 2 en 2024 ?"
 # Fixed timestamp so the rebuilt raw cache is byte-identical across runs.
 DEMO_FETCHED_AT = "2026-01-01T00:00:00+00:00"
 
@@ -228,6 +233,8 @@ class DemoResult:
     retrieval: RetrievalReport
     chat: ChatReport
     qa: list[tuple[str, str, float]] = field(default_factory=list)
+    # (query, intent, n_hits, doc_ids) of the routed demo query
+    routed: tuple[str, str, int, list[str]] = ("", "", 0, [])
 
 
 def run_demo(
@@ -302,6 +309,19 @@ def run_demo(
         text = answer(q.question, hits, chat, min_cosine=0.0, top_cosine=top_cosine)
         qa.append((q.question, text, top_cosine))
 
+    # intent-router demo: an enumeration query must take the structured path
+    sites = known_sites(c.site for c in store.iter_chunks())
+    routed_q, routed_hits = route_query(
+        ROUTER_DEMO_QUERY, store, sites=sites, k=k, max_freshness=None
+    )
+    routed = (
+        ROUTER_DEMO_QUERY,
+        routed_q.intent.value,
+        len(routed_hits) if routed_hits is not None else 0,
+        [h.chunk.doc_id for h in routed_hits] if routed_hits is not None else [],
+    )
+    assert routed_q.intent is Intent.STRUCTURED, ROUTER_DEMO_QUERY
+
     return DemoResult(
         out_dir=out_dir,
         raw_counts=raw_counts,
@@ -311,4 +331,5 @@ def run_demo(
         retrieval=retrieval,
         chat=chat_report,
         qa=qa,
+        routed=routed,
     )
