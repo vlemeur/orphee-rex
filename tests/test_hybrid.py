@@ -50,6 +50,9 @@ class FakeStore:
     def count(self) -> int:
         return len(self.hits)
 
+    def iter_chunks(self) -> Any:
+        return iter(h.chunk for h in self.hits)
+
     def upsert(self, chunks: Any, vectors: np.ndarray, batch_size: int = 256) -> int:
         return len(self.hits)
 

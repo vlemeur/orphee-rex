@@ -147,8 +147,11 @@ ui-down:
 
 # Build the eval question set from interim docs (Mistral chat API, disk-cached,
 # re-runs are free). --n single-doc factoid questions + --topics multi-doc topic
-# questions (clustered by title keyword). Only docs with max_freshness <= --cutoff.
+# questions (clustered by title keyword) + --enum enumeration questions built
+# from document metadata (gold = the exact filtered set, verified against the
+# router's parsed filters). Only docs with max_freshness <= --cutoff.
 # e.g. just make-questions --n 40 --topics 20 --cutoff 2024-12-31
+#      just make-questions --enum 12 --cutoff 2024-12-31 --out results/eval/enum-questions.jsonl
 make-questions *args:
     uv run --locked python scripts/make_questions.py {{args}}
 
@@ -163,6 +166,15 @@ eval-retrieval *args:
 # e.g. just eval-compare results/eval/baseline.json results/eval/rerank.json
 eval-compare a b:
     uv run --locked python scripts/compare_reports.py {{a}} {{b}}
+
+# Router eval (DEV only): the enumeration question set through both retrieval
+# paths (structured metadata filters vs semantic hybrid chain), same k + cutoff,
+# set recall@k / precision@k / MRR + paired delta with bootstrap 95% CI.
+# Reports -> results/eval/router-semantic.json + router-structured.json.
+# The sealed 2025-2026 holdout is NOT re-scored.
+# e.g. just eval-router --k 20 --cutoff 2024-12-31
+eval-router *args:
+    uv run --locked python scripts/eval_router.py {{args}}
 
 # Chat eval: cited RAG pipeline over the questions (API cached) -> citations +
 # abstention scores. Report -> results/eval/chat.json

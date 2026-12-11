@@ -66,6 +66,12 @@ def main() -> None:
         f"gold_cited={c.mean_gold_cited:.3f} abstained(neg)={c.mean_abstained:.3f}"
     )
 
+    q, intent, n_hits, doc_ids = result.routed
+    print(
+        f"\nintent router: {q!r} -> {intent} "
+        f"({n_hits} passage(s): {', '.join(doc_ids)})"
+    )
+
     print("\n--- cited Q&A (hybrid retrieval + chat) ---")
     for question, text, top_cosine in result.qa:
         print(f"\nQ: {question}   (top cosine={top_cosine:.3f})")

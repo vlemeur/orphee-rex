@@ -26,5 +26,9 @@ def test_make_diagram_emits_valid_svg(tmp_path: Path) -> None:
         "holdout",
         "results/cache/mistral",
         "scripts/embed.py",
+        "Intent router",
+        "Structured path",
+        "Semantic path",
+        "Cited chat [n]",
     ):
         assert needle in text, needle

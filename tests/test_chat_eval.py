@@ -48,6 +48,9 @@ class FakeStore:
     def search(self, query, k=10, *, max_freshness=None, sources=None):
         return self.hits[:k]
 
+    def iter_chunks(self):
+        return iter(h.chunk for h in self.hits)
+
 
 class FakeEmbedder:
     name = "fake"

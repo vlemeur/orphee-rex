@@ -40,6 +40,37 @@ $$\mathrm{groundedness} = \frac{\#\text{claims supported by the cited excerpts}}
 - **abstained** (negatives) — on off-corpus questions, the correct behavior is
   to abstain; we report the abstention rate over the 8 fixed negatives.
 
+## Set-level metrics (enumeration questions)
+
+Enumeration questions (e.g. "Quels incidents INES de niveau 2 en 2023 sur le
+site X ?"; gold = the whole filtered set, built by `just make-questions
+--enum`) are scored with set-level metrics over the same $D(q,k)$ / $R(q)$:
+
+- **set recall@k** — identical formula to recall@k above (doc-level); for an
+  enumeration the whole gold set must be covered by the top-$k$:
+
+$$\mathrm{set\,recall@k}(q) = \frac{|\,D(q,k) \cap R(q)\,|}{|\,R(q)\,|}$$
+
+- **set precision@k** — share of the top-$k$ that is gold; an enumeration that
+  drowns the list in irrelevant passages fails even at recall 1 ($0$ when
+  $D(q,k)$ is empty):
+
+$$\mathrm{set\,precision@k}(q) = \frac{|\,D(q,k) \cap R(q)\,|}{|\,D(q,k)\,|}$$
+
+## Router-vs-semantic protocol
+
+Paired comparison on the DEV enumeration set only
+(`results/eval/enum-questions.jsonl`): each question runs through BOTH paths
+with the same $k$ and the same `--cutoff` — the structured path (exact metadata
+filters, date-sorted, no embedding) and the semantic chain (hybrid RRF +
+rerank, unchanged). The reported effect is the per-question paired difference
+(structured − semantic) on set recall@k, set precision@k and MRR, with a
+seeded bootstrap 95% CI ($N=10000$, seed 0 — the same mechanics as
+`just eval-compare`, which also reads the two router reports directly since
+their rows carry `recall` / `reciprocal_rank`). `just eval-router` runs both
+paths and prints the delta + CI. The sealed 2025–2026 holdout is NOT re-scored
+by this comparison.
+
 ## Anti-leakage
 
 Every chunk carries `max_freshness`; eval search is filtered by

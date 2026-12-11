@@ -1,13 +1,20 @@
 """Cited RAG chat over the ASNR corpus (query embedded + retrieval + chat, all cached).
 
-Pipeline: embed the query (cached mistral-embed) -> hybrid RRF search (vector
-top-1000 + lexical anchors), optionally reranked (top-100) -> top-k chunks as
-numbered context [n] -> chat model (default mistral-medium-latest, temperature
-0, disk-cached; --chat-model to override) -> answer with [n] citations.
-Abstention if the best cosine is below --min-cosine.
+Pipeline: the intent router classifies the query first (deterministic rules,
+no API). Enumeration queries (quantifier + metadata anchor: year, site, INES
+level, doc type, INSSN ref) take the STRUCTURED path — exact metadata filters
+over the chunks, date-sorted, capped at k, no embedding, no cosine abstention.
+All other queries take the SEMANTIC path, unchanged: embed the query (cached
+mistral-embed) -> hybrid RRF search (vector top-1000 + lexical anchors),
+optionally reranked (top-100) -> top-k chunks as numbered context [n] ->
+chat model (default mistral-medium-latest, temperature 0, disk-cached;
+--chat-model to override) -> answer with [n] citations.
+Abstention if the best cosine is below --min-cosine (semantic path only).
+--no-route disables the router (A/B comparison against the pure semantic chain).
 Examples:
     uv run python scripts/chat.py "Quels incidents INES de niveau 2 en 2023 ?"
     uv run python scripts/chat.py "..." --k 8 --cutoff 2024-12-31 --no-rerank
+    uv run python scripts/chat.py "..." --no-route
 """
 
 from __future__ import annotations
@@ -21,7 +28,9 @@ from orphee.embed.client import MistralChat
 from orphee.env import load_env
 from orphee.pipeline.chat import DEFAULT_UI_CHAT_MODEL, answer, retrieve_context
 from orphee.pipeline.rerank import make_reranker
+from orphee.router import known_sites, route_query
 from orphee.store import HybridSearcher, open_store
+from orphee.store.base import ScoredChunk
 from orphee.store.qdrant_store import DEFAULT_COLLECTION, DEFAULT_STORE_DIR
 
 
@@ -47,6 +56,11 @@ def main() -> None:
     )
     parser.add_argument(
         "--no-rerank", action="store_true", help="skip the reranking pass (hybrid mode)"
+    )
+    parser.add_argument(
+        "--no-route",
+        action="store_true",
+        help="disable the intent router: always use the semantic chain (A/B)",
     )
     parser.add_argument("--candidates", type=int, default=1000)
     parser.add_argument("--rrf-k", type=int, default=20)
@@ -86,25 +100,49 @@ def main() -> None:
         collection=args.collection,
         url=args.url,
     )
-    if args.no_hybrid:
-        searcher = None
-    else:
-        searcher = HybridSearcher(
+    route_label = "off"
+    hits: list[ScoredChunk] | None = None
+    top_cosine: float | None = None
+    if not args.no_route:
+        sites = known_sites(c.site for c in store.iter_chunks())
+        routed, struct_hits = route_query(
+            args.query,
             store,
-            candidates=args.candidates,
-            rrf_k=args.rrf_k,
-            reranker=None if args.no_rerank else make_reranker(backend="llm"),
-            rerank_pool=args.rerank_pool,
+            sites=sites,
+            k=args.k,
+            max_freshness=args.max_freshness,
+            sources=args.source,
         )
-    hits, top_cosine = retrieve_context(
-        store,
-        embedder,
-        searcher,
-        args.query,
-        args.k,
-        max_freshness=args.max_freshness,
-        sources=args.source,
-    )
+        route_label = routed.intent.value
+        if struct_hits is not None:
+            # structured path: exact metadata match, no embedding, no cosine
+            # abstention (top_cosine=None) — same cited-chat contract downstream
+            hits = struct_hits
+            logging.info(
+                "route=structured filters=%s hits=%d",
+                routed.filters,
+                len(struct_hits),
+            )
+    if hits is None:
+        if args.no_hybrid:
+            searcher = None
+        else:
+            searcher = HybridSearcher(
+                store,
+                candidates=args.candidates,
+                rrf_k=args.rrf_k,
+                reranker=None if args.no_rerank else make_reranker(backend="llm"),
+                rerank_pool=args.rerank_pool,
+            )
+        hits, top_cosine = retrieve_context(
+            store,
+            embedder,
+            searcher,
+            args.query,
+            args.k,
+            max_freshness=args.max_freshness,
+            sources=args.source,
+        )
 
     text = answer(
         args.query,
@@ -114,9 +152,10 @@ def main() -> None:
         top_cosine=top_cosine,
         model=args.chat_model,
     )
+    top_str = f"{top_cosine:.3f}" if top_cosine is not None else "n/a (structure)"
     print(
-        f"cosine(top1)={top_cosine:.3f}  k={args.k}  model={args.chat_model}  "
-        f"query={args.query!r}\n"
+        f"route={route_label}  cosine(top1)={top_str}  k={args.k}  "
+        f"model={args.chat_model}  query={args.query!r}\n"
     )
     print(text)
     print("\nSources:")

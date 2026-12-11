@@ -65,6 +65,13 @@ Holdout: 2025–2026 docs only, sealed and scored once.
 Rerank vs hybrid on dev: MRR **+0.091**, 95% CI [+0.041, +0.141] — significant
 (`just eval-compare`). Recall diff not significant.
 
+Enumeration questions (dev, n=15, k=20, cutoff 2024-12-31): intent router
+(structured metadata path) vs semantic chain — set recall@20 **0.927 vs 0.521**
+(diff +0.406, 95% CI [+0.198, +0.607]), set precision@20 **1.000 vs 0.202**
+(diff +0.798, CI [+0.694, +0.880]); MRR diff +0.133, CI touches 0 (not claimed
+significant). Holdout not re-scored. Details in
+[`reports/router-eval.md`](reports/router-eval.md).
+
 ### Chat (cited RAG)
 
 | Dataset | Model | n + 8 neg | gold_cited | abstained(neg) |
@@ -106,6 +113,12 @@ Tech logos are vendored from simple-icons (CC0-1.0) in `docs/logos/`.
 
 Full rationale in [docs/DESIGN.md](docs/DESIGN.md).
 
+- **Intent router** — deterministic rules (no API) classify the query first:
+  enumeration queries (quantifier + metadata anchor: year, site, INES level,
+  doc type, INSSN ref) go to a structured path (exact metadata filters,
+  date-sorted, no embedding); everything else, including doubtful queries, goes
+  to the semantic chain unchanged. `--no-route` disables it for A/B comparison.
+
 - **One embed path** — mistral-embed only; every chunk embedded with its
   citation-metadata header; every API call disk-cached (0 EUR re-runs).
 - **Char-based chunking** (~2000/400) — the embed tokenizer is not public and
@@ -142,7 +155,10 @@ just store-build --limit 5000  # upsert chunks into the local Qdrant store
 # Search & Chat
 just retrieve "question" --k 8  # semantic search (numpy backend; --backend qdrant)
 just chat "Quels incidents INES de niveau 2 en 2023 ?" --k 8
-                         # cited RAG answer (hybrid+rerank → chat, cached;
+                         # cited RAG answer; this enumeration query is served
+                         # by the structured path of the intent router
+                         # (metadata filters, no embedding; --no-route to
+                         # force the semantic hybrid+rerank chain, which also
                          # abstains if best cosine < 0.75;
                          # chat model: mistral-medium-latest, --chat-model to override)
 

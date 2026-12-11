@@ -210,3 +210,68 @@ def build_topic_messages(
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": user},
     ]
+
+
+ENUM_USER_PROMPT_TMPL = (
+    "Voici {n} documents ASNR qui correspondent EXACTEMENT aux critères suivants :\n"
+    "CRITÈRES : {criteria}\n"
+    "DOCUMENTS :\n{titles}\n\n"
+    "Rédige UNE question d'ÉNUMÉRATION en français, naturelle, qu'un utilisateur "
+    "pourrait poser SANS avoir vu ces documents, et dont la réponse est la LISTE "
+    "de ces {n} documents (ex. : « Quels incidents INES de niveau 2 en 2023 ? », "
+    "« Tous les avis publiés en 2019 sur la centrale de Gravelines »). La question "
+    "DOIT mentionner explicitement chaque critère (année, site, niveau INES, type "
+    "de document) et ne rien ajouter d'autre. "
+    'Réponds UNIQUEMENT avec un JSON valide : {{"question": "..."}}'
+)
+
+ENUM_RETRY_SUFFIX = (
+    "\nATTENTION : la question précédente ne correspond pas exactement aux "
+    "critères donnés (critère manquant ou ajouté). Recommence en citant "
+    "explicitement chacun des critères : {criteria}."
+)
+
+
+SOURCE_LABELS = {
+    "asnr-incident-notice": "avis d'incident INB (installation nucléaire de base)",
+    "asnr-medical-incident-notice": "avis d'incident du domaine médical",
+    "asnr-patient-radiotherapy-incident-notice": (
+        "avis d'incident affectant un patient en radiothérapie"
+    ),
+    "asnr-industrial-incident-notice": "avis d'incident industriel (hors INB)",
+    "asnr-reactor-outage-notice": "avis d'information sur un arrêt de réacteur",
+    "asnr-inspection-letter": "lettre de suite d'inspection INB",
+}
+
+
+def describe_enum_criteria(
+    *, source: str, year: int, ines_level: int | None, site: str | None
+) -> str:
+    """Human-readable criteria string for the enumeration prompt (natural
+    French labels, not internal source names)."""
+    parts = [
+        f"type de document : {SOURCE_LABELS.get(source, source)}",
+        f"année de publication : {year}",
+    ]
+    if site:
+        parts.append(f"site / installation : {site}")
+    if ines_level is not None:
+        parts.append(f"niveau INES : {ines_level}")
+    return " ; ".join(parts)
+
+
+def build_enum_messages(
+    criteria: str, docs: Sequence[AsnrDocument], strict: bool = False
+) -> list[dict[str, str]]:
+    """Chat messages asking for one enumeration question over a metadata-filtered
+    document set. The question is verified DETERMINISTICALLY afterwards (the
+    parsed filters must reproduce exactly the gold set), so a mismatch is retried
+    strict once, then skipped."""
+    titles = "\n".join(f"- {d.title} ({d.published})" for d in docs)
+    user = ENUM_USER_PROMPT_TMPL.format(n=len(docs), criteria=criteria, titles=titles)
+    if strict:
+        user += ENUM_RETRY_SUFFIX.format(criteria=criteria)
+    return [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": user},
+    ]

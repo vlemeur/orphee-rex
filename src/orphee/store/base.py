@@ -16,7 +16,7 @@ chunk newer than the eval cutoff before scoring.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import Protocol
@@ -42,6 +42,10 @@ class VectorStore(Protocol):
 
     def count(self) -> int:
         """Number of indexed chunks."""
+        ...
+
+    def iter_chunks(self) -> Iterator[Chunk]:
+        """Stream every indexed chunk (metadata-filter / structured path)."""
         ...
 
     def upsert(
